@@ -36,15 +36,14 @@ public class ApiFixture : WebApplicationFactory<Program>
 
     private string? _tokenAdmin;
     private readonly object _lock = new();
-    private readonly string _databaseName;
     private int _cleanupStarted;
 
     public AdjustableClock Clock { get; } = new();
 
     public ApiFixture()
     {
-        _databaseName = DatabasePrefix + Guid.NewGuid().ToString("N")[..12];
-        var builder = new NpgsqlConnectionStringBuilder(BaseConnectionString) { Database = _databaseName };
+        var databaseName = DatabasePrefix + Guid.NewGuid().ToString("N")[..12];
+        var builder = new NpgsqlConnectionStringBuilder(BaseConnectionString) { Database = databaseName };
         TestConnection = builder.ConnectionString;
     }
 
@@ -69,8 +68,6 @@ public class ApiFixture : WebApplicationFactory<Program>
 
     public HttpClient Client() => CreateClient();
 
-    public string DatabaseName => _databaseName;
-
     /// <summary>Disposes the host (and its connection pools) first, then drops the fixture database.</summary>
     public override async ValueTask DisposeAsync()
     {
@@ -94,6 +91,7 @@ public class ApiFixture : WebApplicationFactory<Program>
         }
         finally
         {
+            // Sync fallback for `using` callers: blocks the thread during the drop, but Task.Run has no SynchronizationContext to resume on, so it cannot deadlock.
             if (disposing) Task.Run(DropOwnDatabaseAsync).GetAwaiter().GetResult();
         }
     }
