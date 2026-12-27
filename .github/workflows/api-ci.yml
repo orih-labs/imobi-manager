@@ -1,22 +1,21 @@
-name: CI
+name: API CI
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'renovate.json'
-      - '.github/CODEOWNERS'
+    branches: [main, develop]
+    paths:
+      - 'apps/api/**'
+      - 'scripts/check-secrets.sh'
+      - '.github/workflows/api-ci.yml'
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'renovate.json'
-      - '.github/CODEOWNERS'
+    branches: [main, develop]
+    paths:
+      - 'apps/api/**'
+      - 'scripts/check-secrets.sh'
+      - '.github/workflows/api-ci.yml'
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: api-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -26,6 +25,7 @@ jobs:
   api:
     name: API (.NET 10) — build + test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:19-alpine
@@ -60,36 +60,3 @@ jobs:
 
       - name: Unit + integration tests
         run: dotnet test apps/api/ImobiManager.Api.slnx --configuration Release --no-build
-
-  frontend:
-    name: Frontend (Web + Site) — build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: |
-            apps/web/package-lock.json
-            apps/site/package-lock.json
-
-      - name: Install web dependencies
-        run: npm ci
-        working-directory: apps/web
-
-      - name: Build web (tsc --noEmit + vite build)
-        run: npm run build
-        working-directory: apps/web
-
-      - name: Install site dependencies
-        run: npm ci
-        working-directory: apps/site
-
-      # Without an API in CI the site degrades gracefully (fetches wrapped in try/catch).
-      - name: Build site (next build)
-        run: npm run build
-        working-directory: apps/site
