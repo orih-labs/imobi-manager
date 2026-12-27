@@ -13,10 +13,6 @@ on:
         description: Tag or ref to publish (e.g. imobi-manager-v0.2.2)
         required: false
         type: string
-  push:
-    tags:
-      - 'imobi-manager-v*'
-      - 'v*'
 
 permissions: {}
 

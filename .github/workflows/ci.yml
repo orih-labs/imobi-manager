@@ -2,21 +2,94 @@ name: CI
 
 on:
   push:
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
-  api:
-    name: API (.NET 10) — build + testes
+  changes:
+    name: Detect changed subprojects
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      site: ${{ steps.filter.outputs.site }}
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changed files
+        id: filter
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "site=true" >> "$GITHUB_OUTPUT"
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          if ! FILES="$(git diff --name-only "${BASE}...${HEAD}")"; then
+            echo "::warning::Failed to compute diff; running all CI jobs."
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "site=true" >> "$GITHUB_OUTPUT"
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$FILES"
+
+          api=false
+          web=false
+          site=false
+          docker=false
+
+          if printf '%s\n' "$FILES" | grep -Eq '^(apps/api/|scripts/check-secrets\.sh$|\.github/workflows/ci\.yml$)'; then
+            api=true
+          fi
+          if printf '%s\n' "$FILES" | grep -Eq '^(apps/web/|\.github/workflows/ci\.yml$)'; then
+            web=true
+          fi
+          if printf '%s\n' "$FILES" | grep -Eq '^(apps/site/|\.github/workflows/ci\.yml$)'; then
+            site=true
+          fi
+          if printf '%s\n' "$FILES" | grep -Eq '((^|/)Dockerfile$|(^|/)\.dockerignore$|(^|/)package\.json$|(^|/)package-lock\.json$|\.csproj$|^docker-compose.*\.yml$|^\.github/workflows/(ci|docker-release)\.yml$)'; then
+            docker=true
+          fi
+
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "site=$site" >> "$GITHUB_OUTPUT"
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+
+  api:
+    name: API (.NET 10) — build + test
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
-          # Container efêmero e isolado: autenticação local por trust, sem senha.
+          # Ephemeral isolated container: local trust auth without password.
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
@@ -26,14 +99,14 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      # Base para os bancos efêmeros de integração (a fixture cria um por classe).
+      # Base connection string for ephemeral integration test databases (created per test class).
       TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Verificação de segredos versionados
+      - name: Check for committed secrets
         run: ./scripts/check-secrets.sh
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -43,12 +116,15 @@ jobs:
       - name: Build (Release)
         run: dotnet build apps/api/ImobiManager.Api.slnx --configuration Release
 
-      - name: Testes unitários + integração
+      - name: Unit + integration tests
         run: dotnet test apps/api/ImobiManager.Api.slnx --configuration Release --no-build
 
   web:
-    name: Painel (React + TypeScript) — typecheck + build
+    name: Web (React + TypeScript) — typecheck + build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +136,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
-      - name: Dependências
+      - name: Install dependencies
         run: npm ci
         working-directory: apps/web
 
@@ -69,8 +145,11 @@ jobs:
         working-directory: apps/web
 
   site:
-    name: Site público (Next.js) — build
+    name: Site (Next.js) — build
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,18 +161,21 @@ jobs:
           cache: npm
           cache-dependency-path: apps/site/package-lock.json
 
-      - name: Dependências
+      - name: Install dependencies
         run: npm ci
         working-directory: apps/site
 
-      # Sem API no CI o site degrada sem erro (fetch protegido por try/catch).
+      # Without an API in CI the site degrades gracefully (fetches wrapped in try/catch).
       - name: Build (next build)
         run: npm run build
         working-directory: apps/site
 
   docker:
     name: Docker build (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -144,3 +226,24 @@ jobs:
           grep -q 'https://smoke.example.test/sitemap.xml' /tmp/site-smoke-robots.txt
           curl -fsS http://127.0.0.1:13099/sitemap.xml -o /tmp/site-smoke-sitemap.xml
           grep -q 'https://smoke.example.test/' /tmp/site-smoke-sitemap.xml
+
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs: [changes, api, web, site, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all jobs passed or were skipped
+        run: |
+          for result in \
+            "${{ needs.changes.result }}" \
+            "${{ needs.api.result }}" \
+            "${{ needs.web.result }}" \
+            "${{ needs.site.result }}" \
+            "${{ needs.docker.result }}"; do
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "Job finished with status: $result"
+              exit 1
+            fi
+          done

@@ -58,7 +58,7 @@ O seed cria também pessoas (2 proprietários, 2 locatários — um sem document
 
 ### Production with Docker (GHCR images)
 
-The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch` / pushing an `imobi-manager-v*` or `v*` tag). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
+The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch`). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
 
 ```bash
 # 1. Download docker-compose.prod.yml and .env.example from the release (or clone the repo)
