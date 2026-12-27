@@ -1,6 +1,7 @@
 // Public API v1 client (RF-APIPUB-01) — the site never accesses the internal DB (D6).
 // Server-only: the browser never receives the token; photos and leads go through
 // the site's own Route Handlers.
+import { isIP } from 'node:net';
 import { cache } from 'react';
 
 const semBarraFinal = (valor: string): string => {
@@ -40,8 +41,10 @@ export function cabecalhoApiPublica(): Record<string, string> {
  */
 export function cabecalhoVisitante(request: Request): Record<string, string> {
   const hops = (request.headers.get('x-forwarded-for') ?? '').split(',').map((hop) => hop.trim()).filter(Boolean);
-  const ip = hops[hops.length - 1];
-  return ip ? { 'X-Forwarded-For': ip } : {};
+  const hop = hops[hops.length - 1];
+  // Only a bare IP is forwarded: a malformed value would make the API reject the whole header
+  // and collapse every visitor back into the site container's bucket.
+  return hop && isIP(hop) !== 0 ? { 'X-Forwarded-For': hop } : {};
 }
 
 export function urlApiPublica(

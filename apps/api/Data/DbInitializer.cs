@@ -58,13 +58,11 @@ public static class DbInitializer
         if (await db.Usuarios.AnyAsync()) return;
 
         var senha = configuration["Bootstrap:AdminPassword"];
+        // Fail fast: neither a missing nor a weak Bootstrap password may leave a fresh instance
+        // running without an admin.
         if (string.IsNullOrWhiteSpace(senha))
-        {
-            logger.LogWarning(
-                "Banco sem usuários: defina Bootstrap__AdminPassword para criar o admin inicial.");
-            return;
-        }
-        // Fail fast: a weak password must not silently leave a fresh instance without an admin.
+            throw new InvalidOperationException(
+                "Bootstrap__AdminPassword is missing: the database has no users and no admin would be created.");
         ValidarSenhaObrigatoria(senha, "Bootstrap:AdminPassword");
 
         db.Usuarios.Add(new Usuario

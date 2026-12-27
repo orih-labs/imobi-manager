@@ -48,8 +48,8 @@ também é só de dev, então o usuário da aplicação não precisa de privilé
 elevado).
 
 As senhas iniciais **não ficam no código**: vêm de `Seed__AdminPassword`,
-`Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (mínimo 12
-caracteres). Os e-mails padrão são `admin@imobiliaria.local`,
+`Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (política
+RF-AUT-02: 12–72 caracteres, maiúscula, minúscula, dígito e especial). Os e-mails padrão são `admin@imobiliaria.local`,
 `corretora@imobiliaria.local` e `financeiro@imobiliaria.local`, e podem ser
 sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 `Seed__FinanceiroEmail`.

@@ -84,16 +84,25 @@ public class ProductionStartupTests : IAsyncLifetime
     [Fact]
     public async Task Production_applies_migrations_without_demo_seed()
     {
-        using (var services = BuildServices(bootstrapPassword: null))
+        using (var services = BuildServices(ValidPassword))
             await DbInitializer.InitializeAsync(services, Environment("Production"));
 
         using var db = NewContext();
         Assert.NotEmpty(await db.Database.GetAppliedMigrationsAsync());
-        Assert.Empty(await db.Usuarios.ToListAsync());
+        Assert.Single(await db.Usuarios.ToListAsync());
         Assert.Empty(await db.Pessoas.ToListAsync());
         Assert.Empty(await db.Imoveis.ToListAsync());
         Assert.Empty(await db.Contratos.ToListAsync());
         Assert.Empty(await db.Clausulas.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_fails_fast_when_the_password_is_missing()
+    {
+        using var services = BuildServices(bootstrapPassword: null);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DbInitializer.InitializeAsync(services, Environment("Production")));
+        Assert.Contains("Bootstrap__AdminPassword", ex.Message);
     }
 
     [Fact]

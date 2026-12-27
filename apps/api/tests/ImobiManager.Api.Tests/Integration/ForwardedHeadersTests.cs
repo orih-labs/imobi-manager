@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.TrustedPeerApi>
 {
     private const string Leads = "/api/publica/v1/leads";
-    private const string ProxiedPeer = "127.0.0.1"; // loopback is a trusted proxy by default in the API
+    private const string ProxiedPeer = "203.0.113.10"; // not loopback: the test configures it in KnownProxies
 
     /// <summary>Fixture whose TestServer peer address can be chosen per request.</summary>
     public sealed class TrustedPeerApi : ApiFixture
@@ -24,6 +25,12 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            // Pin the trusted proxy set instead of relying on ambient config or the loopback default.
+            builder.ConfigureServices(s => s.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.KnownProxies.Clear();
+                o.KnownProxies.Add(IPAddress.Parse(ProxiedPeer));
+            }));
             builder.ConfigureServices(s => s.AddSingleton<IStartupFilter>(new PeerAddressStartupFilter()));
         }
 
@@ -36,7 +43,7 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
                 {
                     ctx.Connection.RemoteIpAddress = IPAddress.TryParse(ctx.Request.Headers["X-Test-Peer"], out var peer)
                         ? peer
-                        : IPAddress.Loopback;
+                        : IPAddress.Parse(ProxiedPeer);
                     await nextMiddleware();
                 });
                 next(app);
