@@ -75,13 +75,15 @@ services:
       # Include ";api;127.0.0.1;localhost" in AllowedHosts for Docker internal calls & healthcheck.
       Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
       AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
-      # Defaults to the pinned web proxy IP on the internal network so per-IP rate limiting works.
-      # Behind an outer TLS proxy before web, that proxy must overwrite both
-      # X-Forwarded-Proto and X-Forwarded-For on every request (never append a
-      # client-supplied chain). Then set ForwardedHeaders__ForwardLimit=2 and add
-      # the outer proxy IP via ForwardedHeaders__KnownProxies__1.
+      # Defaults to the pinned web and site proxy IPs on the internal network so per-IP rate
+      # limiting works (the site forwards the visitor IP on /api/leads). Behind an outer TLS
+      # proxy before web, that proxy must overwrite both X-Forwarded-Proto and X-Forwarded-For
+      # on every request (never append a client-supplied chain). Then set
+      # ForwardedHeaders__ForwardLimit=2 and add the outer proxy IP via
+      # ForwardedHeaders__KnownProxies__1 (reserved for it — keep the site at __2).
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
       ForwardedHeaders__KnownProxies__1: ${ForwardedHeaders__KnownProxies__1:-}
+      ForwardedHeaders__KnownProxies__2: ${ForwardedHeaders__KnownProxies__2:-172.28.0.11}
       ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
       # Initial production admin (only used when the users table is empty).
       # Remove Bootstrap__AdminPassword from .env after the first boot.
@@ -161,7 +163,8 @@ services:
       # through a host TLS-terminating reverse proxy.
       - "${SITE_BIND_ADDRESS:-127.0.0.1}:${SITE_PORT:-3000}:3000"
     networks:
-      - internal
+      internal:
+        ipv4_address: ${SITE_PROXY_IP:-172.28.0.11}
 
 volumes:
   pgdata:

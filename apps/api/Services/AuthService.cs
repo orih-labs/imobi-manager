@@ -253,12 +253,27 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
 
     internal static void ValidarSenha(string? senha)
     {
-        if (string.IsNullOrEmpty(senha) || senha.Length < SenhaMinLength || senha.Length > SenhaMaxLength
-            || Encoding.UTF8.GetByteCount(senha) > SenhaMaxBytes
-            || !senha.Any(char.IsLower) || !senha.Any(char.IsUpper)
-            || !senha.Any(char.IsDigit) || !senha.Any(c => !char.IsLetterOrDigit(c)))
+        if (RegraSenhaViolada(senha) != null)
             throw new ValidationException(
                 "A senha deve ter entre 12 e 72 caracteres (máximo de 72 bytes em UTF-8), com letras maiúsculas, minúsculas, número e caractere especial.");
+    }
+
+    /// <summary>
+    /// RF-AUT-02 (single rule set, shared by user CRUD and the startup seed/bootstrap):
+    /// returns the first violated rule in English, or null when the password is valid.
+    /// </summary>
+    internal static string? RegraSenhaViolada(string? senha)
+    {
+        if (string.IsNullOrEmpty(senha)) return "password is required";
+        if (senha.Length < SenhaMinLength || senha.Length > SenhaMaxLength)
+            return $"password must be between {SenhaMinLength} and {SenhaMaxLength} characters";
+        if (Encoding.UTF8.GetByteCount(senha) > SenhaMaxBytes)
+            return $"password must be at most {SenhaMaxBytes} bytes in UTF-8";
+        if (!senha.Any(char.IsLower)) return "password must contain a lowercase letter";
+        if (!senha.Any(char.IsUpper)) return "password must contain an uppercase letter";
+        if (!senha.Any(char.IsDigit)) return "password must contain a digit";
+        if (!senha.Any(c => !char.IsLetterOrDigit(c))) return "password must contain a special character";
+        return null;
     }
 
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync()

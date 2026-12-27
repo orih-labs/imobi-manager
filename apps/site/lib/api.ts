@@ -32,6 +32,18 @@ export function cabecalhoApiPublica(): Record<string, string> {
   return { 'X-Api-Token': token };
 }
 
+/**
+ * Visitor IP forwarded to the API (#100): the API runs behind this site, so without the header
+ * every visitor shares the site container's rate-limit bucket. The rightmost X-Forwarded-For hop
+ * is the address our trusted ingress saw (an outer TLS proxy overwrites the header); when the
+ * header is absent (direct access) nothing is sent and the API falls back to the connection IP.
+ */
+export function cabecalhoVisitante(request: Request): Record<string, string> {
+  const hops = (request.headers.get('x-forwarded-for') ?? '').split(',').map((hop) => hop.trim()).filter(Boolean);
+  const ip = hops[hops.length - 1];
+  return ip ? { 'X-Forwarded-For': ip } : {};
+}
+
 export function urlApiPublica(
   caminho: string,
   parametros: Record<string, string | number | undefined> = {}

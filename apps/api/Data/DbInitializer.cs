@@ -58,12 +58,14 @@ public static class DbInitializer
         if (await db.Usuarios.AnyAsync()) return;
 
         var senha = configuration["Bootstrap:AdminPassword"];
-        if (string.IsNullOrWhiteSpace(senha) || senha.Length < 8)
+        if (string.IsNullOrWhiteSpace(senha))
         {
             logger.LogWarning(
-                "Banco sem usuários: defina Bootstrap__AdminPassword (mínimo 8 caracteres) para criar o admin inicial.");
+                "Banco sem usuários: defina Bootstrap__AdminPassword para criar o admin inicial.");
             return;
         }
+        // Fail fast: a weak password must not silently leave a fresh instance without an admin.
+        ValidarSenhaObrigatoria(senha, "Bootstrap:AdminPassword");
 
         db.Usuarios.Add(new Usuario
         {
@@ -129,14 +131,26 @@ public static class DbInitializer
         }
     }
 
+    /// <summary>
+    /// Enforces RF-AUT-02 on a password coming from configuration. The message names the setting
+    /// and the violated rule only — the password value is never logged or included.
+    /// </summary>
+    private static void ValidarSenhaObrigatoria(string senha, string chave)
+    {
+        if (UsuarioService.RegraSenhaViolada(senha) is { } regra)
+            throw new InvalidOperationException(
+                $"{chave.Replace(":", "__")} is invalid: {regra}.");
+    }
+
     /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
         var valor = configuration[chave];
-        if (string.IsNullOrWhiteSpace(valor) || valor.Length < 12)
+        if (string.IsNullOrWhiteSpace(valor))
             throw new InvalidOperationException(
-                $"Seed de demonstração requer {chave.Replace(":", "__")} (mínimo 12 caracteres). " +
+                $"Seed de demonstração requer {chave.Replace(":", "__")}. " +
                 "Defina no .env ou remova o seed em produção.");
+        ValidarSenhaObrigatoria(valor, chave);
         return valor;
     }
 
