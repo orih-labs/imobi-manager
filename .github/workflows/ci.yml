@@ -2,21 +2,36 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'renovate.json'
+      - '.github/CODEOWNERS'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'renovate.json'
+      - '.github/CODEOWNERS'
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
   api:
-    name: API (.NET 10) — build + testes
+    name: API (.NET 10) — build + test
     runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
-          # Container efêmero e isolado: autenticação local por trust, sem senha.
+          # Ephemeral isolated container: local trust auth without password.
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
@@ -26,14 +41,14 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      # Base para os bancos efêmeros de integração (a fixture cria um por classe).
+      # Base connection string for ephemeral integration test databases (created per test class).
       TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Verificação de segredos versionados
+      - name: Check for committed secrets
         run: ./scripts/check-secrets.sh
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -43,11 +58,11 @@ jobs:
       - name: Build (Release)
         run: dotnet build apps/api/ImobiManager.Api.slnx --configuration Release
 
-      - name: Testes unitários + integração
+      - name: Unit + integration tests
         run: dotnet test apps/api/ImobiManager.Api.slnx --configuration Release --no-build
 
-  web:
-    name: Painel (React + TypeScript) — typecheck + build
+  frontend:
+    name: Frontend (Web + Site) — build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,41 +73,30 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/site/package-lock.json
 
-      - name: Dependências
+      - name: Install web dependencies
         run: npm ci
         working-directory: apps/web
 
-      - name: Build (tsc --noEmit + vite build)
+      - name: Build web (tsc --noEmit + vite build)
         run: npm run build
         working-directory: apps/web
 
-  site:
-    name: Site público (Next.js) — build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: apps/site/package-lock.json
-
-      - name: Dependências
+      - name: Install site dependencies
         run: npm ci
         working-directory: apps/site
 
-      # Sem API no CI o site degrada sem erro (fetch protegido por try/catch).
-      - name: Build (next build)
+      # Without an API in CI the site degrades gracefully (fetches wrapped in try/catch).
+      - name: Build site (next build)
         run: npm run build
         working-directory: apps/site
 
   docker:
     name: Docker build (${{ matrix.service }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
