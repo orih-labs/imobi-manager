@@ -106,6 +106,19 @@ public class ProductionStartupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Production_restarts_without_the_bootstrap_password_once_an_admin_exists()
+    {
+        using (var first = BuildServices(ValidPassword))
+            await DbInitializer.InitializeAsync(first, Environment("Production"));
+
+        using (var restart = BuildServices(bootstrapPassword: null))
+            await DbInitializer.InitializeAsync(restart, Environment("Production"));
+
+        using var db = NewContext();
+        Assert.Single(await db.Usuarios.ToListAsync());
+    }
+
+    [Fact]
     public async Task Production_bootstraps_single_admin_from_environment_and_is_idempotent()
     {
         using (var services = BuildServices(ValidPassword, "ops@imobiliaria.local"))

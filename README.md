@@ -108,10 +108,11 @@ MinIO, ponha TLS na frente e use `Storage__MinioSecure=true` (local dev MinIO ta
 
 **Admin inicial**: banco novo de produção não recebe dados de demonstração. O
 primeiro Admin é criado no startup quando a tabela de usuários está vazia e
-`Bootstrap__AdminPassword` (mínimo 8 caracteres) está definido — e-mail opcional
+`Bootstrap__AdminPassword` (política RF-AUT-02) está definido — e-mail opcional
 em `Bootstrap__AdminEmail` (padrão `admin@imobiliaria.local`). Remova
-`Bootstrap__AdminPassword` do ambiente depois do primeiro boot. Sem ele, a API
-loga um aviso de que não há usuários.
+`Bootstrap__AdminPassword` do ambiente depois do primeiro boot. Sem ele — e com
+a tabela de usuários ainda vazia — a API falha no startup nomeando a variável;
+senha fraca também falha no startup (sem nunca logar o valor).
 
 ### Database upgrade — unique indexes
 

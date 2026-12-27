@@ -62,7 +62,8 @@ public static class DbInitializer
         // running without an admin.
         if (string.IsNullOrWhiteSpace(senha))
             throw new InvalidOperationException(
-                "Bootstrap__AdminPassword is missing: the database has no users and no admin would be created.");
+                "Bootstrap__AdminPassword is missing: the database has no users and no admin would be created. " +
+                "Set it (RF-AUT-02 policy) and restart.");
         ValidarSenhaObrigatoria(senha, "Bootstrap:AdminPassword");
 
         db.Usuarios.Add(new Usuario
