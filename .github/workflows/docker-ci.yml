@@ -8,6 +8,9 @@ on:
     paths:
       - '**/Dockerfile'
       - '**/.dockerignore'
+      - '**/package.json'
+      - '**/package-lock.json'
+      - '**/*.csproj'
       - 'docker-compose*.yml'
       - '.github/workflows/docker-ci.yml'
       - '.github/workflows/docker-release.yml'
@@ -23,6 +26,7 @@ jobs:
   docker:
     name: Docker build (${{ matrix.service }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
