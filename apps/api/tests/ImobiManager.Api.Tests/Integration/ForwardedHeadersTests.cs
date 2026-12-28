@@ -32,6 +32,7 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
             {
                 o.KnownProxies.Clear();
                 o.KnownIPNetworks.Clear(); // drop framework loopback defaults; only ProxiedPeer is trusted
+                o.ForwardLimit = 1;
                 o.KnownProxies.Add(IPAddress.Parse(ProxiedPeer));
             }));
             builder.ConfigureServices(s => s.AddSingleton<IStartupFilter>(new PeerAddressStartupFilter()));
@@ -47,6 +48,7 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
                     ctx.Connection.RemoteIpAddress = IPAddress.TryParse(ctx.Request.Headers["X-Test-Peer"], out var peer)
                         ? peer
                         : IPAddress.Parse(ProxiedPeer);
+                    ctx.Request.Headers.Remove("X-Test-Peer");
                     await nextMiddleware();
                 });
                 next(app);
