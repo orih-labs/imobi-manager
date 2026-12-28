@@ -74,6 +74,14 @@ public class UsuarioServiceValidationTests
     }
 
     [Fact]
+    public void IntegrationFixtureSeedPasswords_SatisfyPolicy()
+    {
+        Assert.Null(UsuarioService.RegraSenhaViolada(Integration.ApiFixture.SenhaAdmin));
+        Assert.Null(UsuarioService.RegraSenhaViolada(Integration.ApiFixture.SenhaCorretora));
+        Assert.Null(UsuarioService.RegraSenhaViolada(Integration.ApiFixture.SenhaFinanceiro));
+    }
+
+    [Fact]
     public void ValidarSenha_AceitaSenhaValida()
         => UsuarioService.ValidarSenha("SenhaValida1!");
 

@@ -57,13 +57,16 @@ public static class DbInitializer
     {
         if (await db.Usuarios.AnyAsync()) return;
 
-        var senha = configuration["Bootstrap:AdminPassword"];
-        if (string.IsNullOrWhiteSpace(senha) || senha.Length < 8)
-        {
-            logger.LogWarning(
-                "Banco sem usuários: defina Bootstrap__AdminPassword (mínimo 8 caracteres) para criar o admin inicial.");
-            return;
-        }
+        // Trim: a trailing space/CRLF from a .env file must not pass as the special char
+        // and become part of the stored hash (the operator would then fail to log in).
+        var senha = configuration["Bootstrap:AdminPassword"]?.Trim();
+        // Fail fast: neither a missing nor a weak Bootstrap password may leave a fresh instance
+        // running without an admin.
+        if (string.IsNullOrWhiteSpace(senha))
+            throw new InvalidOperationException(
+                "Bootstrap__AdminPassword is missing: the database has no users and no admin would be created. " +
+                "Set it (RF-AUT-02 policy) and restart.");
+        ValidarSenhaObrigatoria(senha, "Bootstrap:AdminPassword");
 
         db.Usuarios.Add(new Usuario
         {
@@ -129,14 +132,26 @@ public static class DbInitializer
         }
     }
 
-    /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
+    /// <summary>
+    /// Enforces RF-AUT-02 on a password coming from configuration. The message names the setting
+    /// and the violated rule only — the password value is never logged or included.
+    /// </summary>
+    private static void ValidarSenhaObrigatoria(string senha, string chave)
+    {
+        if (UsuarioService.RegraSenhaViolada(senha) is { } regra)
+            throw new InvalidOperationException(
+                $"{chave.Replace(":", "__")} is invalid: {regra}.");
+    }
+
+    /// <summary>Demo seed password from configuration: required whenever SeedAsync runs (the caller returns early when the users table is non-empty).</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
-        var valor = configuration[chave];
-        if (string.IsNullOrWhiteSpace(valor) || valor.Length < 12)
+        var valor = configuration[chave]?.Trim();
+        if (string.IsNullOrWhiteSpace(valor))
             throw new InvalidOperationException(
-                $"Seed de demonstração requer {chave.Replace(":", "__")} (mínimo 12 caracteres). " +
+                $"Seed de demonstração requer {chave.Replace(":", "__")}. " +
                 "Defina no .env ou remova o seed em produção.");
+        ValidarSenhaObrigatoria(valor, chave);
         return valor;
     }
 

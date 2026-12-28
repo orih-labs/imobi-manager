@@ -1,6 +1,6 @@
 // Same-origin leads proxy: validates on the site server and forwards to the public API.
 import { NextResponse } from 'next/server';
-import { cabecalhoApiPublica, urlApiPublica } from '@/lib/api';
+import { cabecalhoApiPublica, cabecalhoVisitante, urlApiPublica } from '@/lib/api';
 import { validarLead } from '@/lib/leads';
 
 export async function POST(request: Request) {
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   try {
     resposta = await fetch(urlApiPublica('/leads'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...cabecalhos },
+      headers: { 'Content-Type': 'application/json', ...cabecalhos, ...cabecalhoVisitante(request) },
       body: JSON.stringify(validacao.lead),
       signal: AbortSignal.timeout(10_000),
     });

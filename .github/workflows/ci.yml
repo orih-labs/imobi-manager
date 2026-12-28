@@ -165,6 +165,10 @@ jobs:
         run: npm ci
         working-directory: apps/site
 
+      - name: Unit tests
+        run: npm test
+        working-directory: apps/site
+
       # Without an API in CI the site degrades gracefully (fetches wrapped in try/catch).
       - name: Build (next build)
         run: npm run build

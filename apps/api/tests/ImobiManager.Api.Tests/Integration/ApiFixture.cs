@@ -25,9 +25,13 @@ public class ApiFixture : WebApplicationFactory<Program>
     public static readonly string JwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
     public static readonly string PublicToken = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     public static readonly string PublicFeedsToken = "feeds-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-    public static readonly string SenhaAdmin = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
-    public static readonly string SenhaCorretora = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
-    public static readonly string SenhaFinanceiro = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    private static string SeedPassword() =>
+        "Test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) + "9!a";
+
+    // Demo seed passwords must satisfy RF-AUT-02 (12-72 chars, lower, upper, digit, special).
+    public static readonly string SenhaAdmin = SeedPassword();
+    public static readonly string SenhaCorretora = SeedPassword();
+    public static readonly string SenhaFinanceiro = SeedPassword();
 
     private const string DatabasePrefix = "imobi_test_";
 
