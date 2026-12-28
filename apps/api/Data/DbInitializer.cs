@@ -143,7 +143,7 @@ public static class DbInitializer
                 $"{chave.Replace(":", "__")} is invalid: {regra}.");
     }
 
-    /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
+    /// <summary>Demo seed password from configuration: required whenever SeedAsync runs (the caller returns early when the users table is non-empty).</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
         var valor = configuration[chave]?.Trim();

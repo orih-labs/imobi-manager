@@ -81,9 +81,11 @@ services:
       # on every request (never append a client-supplied chain). Then set
       # ForwardedHeaders__ForwardLimit=2 and add the outer proxy IP via
       # ForwardedHeaders__KnownProxies__1 (reserved for it — keep the site at __2).
-      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
+      # Web-only deployments (no site profile): set ForwardedHeaders__KnownProxies__2=
+      # (empty) so the API does not trust the unassigned SITE_PROXY_IP.
+      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0-${WEB_PROXY_IP:-172.28.0.10}}
       ForwardedHeaders__KnownProxies__1: ${ForwardedHeaders__KnownProxies__1:-}
-      ForwardedHeaders__KnownProxies__2: ${ForwardedHeaders__KnownProxies__2:-172.28.0.11}
+      ForwardedHeaders__KnownProxies__2: ${ForwardedHeaders__KnownProxies__2-${SITE_PROXY_IP:-172.28.0.11}}
       ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
       # Initial production admin (only used when the users table is empty).
       # Remove Bootstrap__AdminPassword from .env after the first boot.
