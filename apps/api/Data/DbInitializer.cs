@@ -57,7 +57,9 @@ public static class DbInitializer
     {
         if (await db.Usuarios.AnyAsync()) return;
 
-        var senha = configuration["Bootstrap:AdminPassword"];
+        // Trim: a trailing space/CRLF from a .env file must not pass as the special char
+        // and become part of the stored hash (the operator would then fail to log in).
+        var senha = configuration["Bootstrap:AdminPassword"]?.Trim();
         // Fail fast: neither a missing nor a weak Bootstrap password may leave a fresh instance
         // running without an admin.
         if (string.IsNullOrWhiteSpace(senha))
@@ -144,7 +146,7 @@ public static class DbInitializer
     /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
-        var valor = configuration[chave];
+        var valor = configuration[chave]?.Trim();
         if (string.IsNullOrWhiteSpace(valor))
             throw new InvalidOperationException(
                 $"Seed de demonstração requer {chave.Replace(":", "__")}. " +

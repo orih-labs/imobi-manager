@@ -18,6 +18,8 @@ public class ProductionStartupTests : IAsyncLifetime
 {
     private const string ValidPassword = "Bootstrap-Pass1!";
     private readonly string _database = "imobi_prod_test_" + Guid.NewGuid().ToString("N")[..12];
+    private readonly string _storageRoot =
+        Path.Combine(Path.GetTempPath(), "imobi-seed-" + Guid.NewGuid().ToString("N")[..12]);
 
     private string ConnectionString => new NpgsqlConnectionStringBuilder(ApiFixture.BaseConnectionString)
     {
@@ -28,8 +30,17 @@ public class ProductionStartupTests : IAsyncLifetime
     public async Task InitializeAsync() =>
         await ExecuteOnAdminDbAsync($"CREATE DATABASE \"{_database}\"");
 
-    public async Task DisposeAsync() =>
-        await ExecuteOnAdminDbAsync($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");
+    public async Task DisposeAsync()
+    {
+        try
+        {
+            await ExecuteOnAdminDbAsync($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");
+        }
+        finally
+        {
+            if (Directory.Exists(_storageRoot)) Directory.Delete(_storageRoot, recursive: true);
+        }
+    }
 
     private static async Task ExecuteOnAdminDbAsync(string sql)
     {
@@ -74,7 +85,7 @@ public class ProductionStartupTests : IAsyncLifetime
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(ConnectionString));
         services.AddSingleton<IFileStorage>(new LocalDiskStorage(Microsoft.Extensions.Options.Options.Create(
-            new StorageOptions { LocalRoot = Path.Combine(Path.GetTempPath(), "imobi-seed-test") })));
+            new StorageOptions { LocalRoot = _storageRoot })));
         return services.BuildServiceProvider();
     }
 
@@ -133,7 +144,7 @@ public class ProductionStartupTests : IAsyncLifetime
         }
 
         // A second boot (even with a different password) must not duplicate or overwrite.
-        using (var services = BuildServices("other-pass-456"))
+        using (var services = BuildServices("Other-Pass456!"))
             await DbInitializer.InitializeAsync(services, Environment("Production"));
 
         using (var db = NewContext())
@@ -170,6 +181,29 @@ public class ProductionStartupTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => DbInitializer.InitializeAsync(services, Environment("Production")));
         Assert.Contains("Bootstrap__AdminEmail", ex.Message);
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_accepts_a_password_at_the_minimum_length()
+    {
+        const string twelve = "Abcdefgh12!x"; // 12 chars, exactly SenhaMinLength
+        using (var services = BuildServices(twelve, "ops@imobiliaria.local"))
+            await DbInitializer.InitializeAsync(services, Environment("Production"));
+
+        using var db = NewContext();
+        var admin = Assert.Single(await db.Usuarios.ToListAsync());
+        Assert.True(BCrypt.Net.BCrypt.Verify(twelve, admin.SenhaHash));
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_trims_surrounding_whitespace_from_the_password()
+    {
+        using (var services = BuildServices(ValidPassword + " \r\n", "ops@imobiliaria.local"))
+            await DbInitializer.InitializeAsync(services, Environment("Production"));
+
+        using var db = NewContext();
+        var admin = Assert.Single(await db.Usuarios.ToListAsync());
+        Assert.True(BCrypt.Net.BCrypt.Verify(ValidPassword, admin.SenhaHash));
     }
 
     [Theory]

@@ -18,6 +18,8 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
 {
     private const string Leads = "/api/publica/v1/leads";
     private const string ProxiedPeer = "203.0.113.10"; // not loopback: the test configures it in KnownProxies
+    private const string VisitorIp1 = "203.0.113.20";  // distinct from the proxy peer so forwarded headers matter
+    private const string VisitorIp2 = "203.0.113.21";
 
     /// <summary>Fixture whose TestServer peer address can be chosen per request.</summary>
     public sealed class TrustedPeerApi : ApiFixture
@@ -29,6 +31,7 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
             builder.ConfigureServices(s => s.Configure<ForwardedHeadersOptions>(o =>
             {
                 o.KnownProxies.Clear();
+                o.KnownIPNetworks.Clear(); // drop framework loopback defaults; only ProxiedPeer is trusted
                 o.KnownProxies.Add(IPAddress.Parse(ProxiedPeer));
             }));
             builder.ConfigureServices(s => s.AddSingleton<IStartupFilter>(new PeerAddressStartupFilter()));
@@ -73,13 +76,13 @@ public class ForwardedHeadersTests : IClassFixture<ForwardedHeadersTests.Trusted
         var client = _api.Client();
 
         for (var i = 0; i < 5; i++)
-            Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Lead($"a{i}@site.test", ProxiedPeer, "203.0.113.10"))).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Lead("a-6@site.test", ProxiedPeer, "203.0.113.10"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Lead($"a{i}@site.test", ProxiedPeer, VisitorIp1))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Lead("a-6@site.test", ProxiedPeer, VisitorIp1))).StatusCode);
 
         // A second visitor behind the same site container still has its full 5 req/min quota.
         for (var i = 0; i < 5; i++)
-            Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Lead($"b{i}@site.test", ProxiedPeer, "203.0.113.11"))).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Lead("b-6@site.test", ProxiedPeer, "203.0.113.11"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Lead($"b{i}@site.test", ProxiedPeer, VisitorIp2))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Lead("b-6@site.test", ProxiedPeer, VisitorIp2))).StatusCode);
     }
 
     [Fact]

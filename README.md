@@ -15,7 +15,9 @@ Pré-requisitos: **.NET 10 SDK**, **Node 26+**, **Docker** (apenas PostgreSQL �
 ```bash
 # 0. Configuração de ambiente (obrigatório)
 cp .env.example .env
-# preencha os valores — gere com: openssl rand -hex 32
+# preencha os valores — tokens com: openssl rand -hex 32
+# passwords (RF-AUT-02: 12-72 chars, upper, lower, digit, special):
+#   printf 'Aa1@%s\n' "$(openssl rand -hex 24)"
 
 # 1. Banco (lê POSTGRES_* do .env)
 docker compose up -d postgres          # PostgreSQL 19 em localhost:5432
@@ -49,7 +51,10 @@ elevado).
 
 As senhas iniciais **não ficam no código**: vêm de `Seed__AdminPassword`,
 `Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (política
-RF-AUT-02: 12–72 caracteres, maiúscula, minúscula, dígito e especial). Os e-mails padrão são `admin@imobiliaria.local`,
+RF-AUT-02: 12–72 caracteres, maiúscula, minúscula, dígito e especial). Generate a
+compliant password with `printf 'Aa1@%s\n' "$(openssl rand -hex 24)"` (52 ASCII
+chars, guarantees all four classes, well under the 72-byte limit); `openssl rand -hex`
+is only for tokens/secrets. Os e-mails padrão são `admin@imobiliaria.local`,
 `corretora@imobiliaria.local` e `financeiro@imobiliaria.local`, e podem ser
 sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 `Seed__FinanceiroEmail`.
@@ -67,7 +72,8 @@ cp .env.example .env
 # ApiPublica__TokenFeeds (distinct from ApiPublica__Token, min 16),
 # ApiPublica__BaseUrl (public API origin reachable by portal crawlers),
 # Cors__Origens__0 (HTTPS origin), AllowedHosts (include ;api;127.0.0.1;localhost),
-# and Bootstrap__AdminPassword (first boot only; remove it afterwards).
+# and Bootstrap__AdminPassword (first boot only; use the password command from
+# "Credenciais do seed" above; remove it afterwards).
 
 # 2. Internal system (PostgreSQL + API + Admin Panel at http://localhost:8080)
 docker compose -f docker-compose.prod.yml up -d
