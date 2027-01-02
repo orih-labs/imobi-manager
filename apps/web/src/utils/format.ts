@@ -15,7 +15,10 @@ export const competencia = (iso: string | null | undefined) => (iso ? dayjs(iso)
 export const papeisLabel = (papeis: string): string =>
   papeis
     .split(',')
-    .map((p) => PAPEL[p.trim() as keyof typeof PAPEL] ?? p)
+    .map((p) => {
+      const trimmed = p.trim();
+      return PAPEL[trimmed as keyof typeof PAPEL] ?? trimmed;
+    })
     .filter(Boolean)
     .join(', ') || '—';
 

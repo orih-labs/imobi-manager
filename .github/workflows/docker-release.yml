@@ -126,6 +126,8 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: true
+          provenance: true
+          sbom: true
           tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
