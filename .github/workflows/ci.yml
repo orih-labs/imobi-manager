@@ -185,7 +185,7 @@ jobs:
         working-directory: apps/site
 
       - name: Typecheck (tsc --noEmit)
-        run: npx tsc --noEmit
+        run: ./node_modules/.bin/tsc --noEmit
         working-directory: apps/site
 
       - name: Unit tests
