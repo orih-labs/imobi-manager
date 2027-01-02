@@ -89,7 +89,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         // concurrent settlement cannot slip in between the check and the insert. The lock is
         // released before calling the external gateway.
         var strategy = db.Database.CreateExecutionStrategy();
-        var (anteriores, cobranca, pagadorNome) = await strategy.ExecuteAsync(async () =>
+        var (cobranca, pagadorNome) = await strategy.ExecuteAsync(async () =>
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
@@ -108,10 +108,6 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
                 var (_, multa, juros) = Mora.Calcular(mensalidade.Vencimento, mensalidade.ValorTotal, clock.Today);
                 valor += multa + juros;
             }
-
-            var prev = await db.Cobrancas
-                .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
-                .ToListAsync();
 
             var nome = mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
             var nova = new Cobranca
@@ -134,7 +130,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             db.Cobrancas.Add(nova);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return (prev, nova, nome);
+            return (nova, nome);
         });
 
         string? linha;
@@ -152,26 +148,22 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             throw;
         }
 
-        // Cancel prior open charges only after gateway succeeded. Loop to handle successive
-        // DbUpdateConcurrencyException reports (Npgsql may report one stale row per batch).
-        const int maxRetries = 5;
-        for (var attempt = 0; ; attempt++)
+        // Cancel any still-Emitida prior charges atomically under the installment row lock (never
+        // touches settled rows and avoids stale xmin tokens regardless of how many prior charges
+        // exist), then reload the new charge so its payload is saved without overwriting Status.
+        await strategy.ExecuteAsync(async () =>
         {
-            foreach (var anterior in anteriores.Where(a => a.Status == CobrancaStatus.Emitida))
-                anterior.Status = CobrancaStatus.Cancelada;
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
+            await db.Cobrancas
+                .Where(c => c.MensalidadeId == mensalidadeId && c.Id != cobranca.Id && c.Status == CobrancaStatus.Emitida)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CobrancaStatus.Cancelada));
+            await db.Entry(cobranca).ReloadAsync();
             cobranca.LinhaDigitavel = linha;
             cobranca.PixCopiaECola = pix;
-            try
-            {
-                await db.SaveChangesAsync();
-                break;
-            }
-            catch (DbUpdateConcurrencyException ex) when (attempt < maxRetries - 1)
-            {
-                foreach (var entry in ex.Entries)
-                    await entry.ReloadAsync();
-            }
-        }
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        });
         return cobranca;
     }
 
