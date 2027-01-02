@@ -282,8 +282,10 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     {
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
+        var today = new BusinessClock(TimeProvider.System).Today;
+        var invalidCompetencia = new DateOnly(today.Year, today.Month, 15);
         var resposta = await financeiro.GetAsync(
-            $"/api/prestacao?competencia={new BusinessClock(TimeProvider.System).Today:yyyy-MM-dd}&proprietarioId=1");
+            $"/api/prestacao?competencia={invalidCompetencia:yyyy-MM-dd}&proprietarioId=1");
 
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
