@@ -62,11 +62,24 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
         return Task.CompletedTask;
     }
 
-    public Task<bool> HealthCheckAsync() => Task.FromResult(Directory.Exists(_root) || CreateRoot());
-
-    private bool CreateRoot()
+    public Task<bool> HealthCheckAsync(CancellationToken ct = default)
     {
-        try { Directory.CreateDirectory(_root); return true; }
-        catch { return false; }
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            if (!Directory.Exists(_root))
+                Directory.CreateDirectory(_root);
+            var probe = Path.Combine(_root, $".health-{Guid.NewGuid():N}");
+            using (var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+                stream.WriteByte(0);
+                stream.Flush();
+            }
+            return Task.FromResult(true);
+        }
+        catch
+        {
+            return Task.FromResult(false);
+        }
     }
 }

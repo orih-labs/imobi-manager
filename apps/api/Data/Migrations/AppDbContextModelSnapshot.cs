@@ -698,12 +698,15 @@ namespace ImobiManager.Api.Data.Migrations
                     b.Property<int>("MensalidadeId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("PessoaId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Type")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MensalidadeId", "Type", "Date")
+                    b.HasIndex("MensalidadeId", "PessoaId", "Type", "Date")
                         .IsUnique();
 
                     b.ToTable("notification_logs", (string)null);

@@ -151,6 +151,7 @@ public class ApiPublicaController(
     {
         var (stream, contentType, publicavel) = await publica.ObterFotoPublicaAsync(fotoId, ct);
         if (!publicavel) throw new NotFoundException("Foto não disponível publicamente.");
+        Response.Headers.CacheControl = "private, max-age=300";
         return File(stream, contentType);
     }
 
@@ -160,7 +161,24 @@ public class ApiPublicaController(
     [EnableRateLimiting("publica-feed")]
     public async Task<IActionResult> Feed(string portal)
     {
-        var xml = await feedService.GerarAsync(portal);
+        var key = portal?.Trim().ToLowerInvariant() switch
+        {
+            "zap" or "zapviva" or "zap-viva" => "zap",
+            "olx" => "olx",
+            _ => null,
+        };
+        if (key is not null)
+        {
+            var cacheKey = $"publica:feed:{key}";
+            if (cache.TryGetValue(cacheKey, out string? cachedXml))
+                return Content(cachedXml!, "application/xml; charset=utf-8");
+
+            var generated = await feedService.GerarAsync(key);
+            cache.Set(cacheKey, generated, CacheOptions());
+            return Content(generated, "application/xml; charset=utf-8");
+        }
+
+        var xml = await feedService.GerarAsync(portal ?? string.Empty);
         return Content(xml, "application/xml; charset=utf-8");
     }
 

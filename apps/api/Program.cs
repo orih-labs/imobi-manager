@@ -140,6 +140,10 @@ builder.Services.AddAuthorization();
 builder.Services.AddCurrentUser();
 
 // ============================================================ API
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(4))
+    .AddCheck<StorageHealthCheck>("storage", tags: ["ready"], timeout: TimeSpan.FromSeconds(4));
+
 builder.Services.AddControllers().AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase; // RNF-API-02
@@ -210,6 +214,11 @@ builder.Services.AddRateLimiter(o =>
             PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
     // API pública (RF-APIPUB-01): crawlers dos portais e o site.
+    o.AddPolicy("health", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
     o.AddPolicy("publica", ctx =>
         RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
@@ -380,9 +389,31 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
+var readyHealthOptions = new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new
+    {
+        status = report.Status.ToString(),
+        checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()),
+    }),
+};
+
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false,
+    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new { status = report.Status.ToString() }),
+})
     .AllowAnonymous()
     .DisableRateLimiting();
+
+app.MapHealthChecks("/health", readyHealthOptions)
+    .AllowAnonymous()
+    .RequireRateLimiting("health");
+
+app.MapHealthChecks("/health/ready", readyHealthOptions)
+    .AllowAnonymous()
+    .RequireRateLimiting("health");
 
 app.MapControllers();
 app.Run();

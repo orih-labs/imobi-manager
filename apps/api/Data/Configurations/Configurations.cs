@@ -337,6 +337,6 @@ public class NotificationLogConfiguration : IEntityTypeConfiguration<Notificatio
         b.Property(x => x.Type).HasConversion<int>();
         b.HasOne<Mensalidade>().WithMany()
             .HasForeignKey(x => x.MensalidadeId).OnDelete(DeleteBehavior.Cascade);
-        b.HasIndex(x => new { x.MensalidadeId, x.Type, x.Date }).IsUnique();
+        b.HasIndex(x => new { x.MensalidadeId, x.PessoaId, x.Type, x.Date }).IsUnique();
     }
 }

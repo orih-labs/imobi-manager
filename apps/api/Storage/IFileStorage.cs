@@ -13,8 +13,8 @@ public interface IFileStorage
 
     Task DeleteAsync(string storageKey);
 
-    /// <summary>Verifica se o provedor está operacional (usado no startup).</summary>
-    Task<bool> HealthCheckAsync();
+    /// <summary>Verifica se o provedor está operacional (usado no startup e em /health).</summary>
+    Task<bool> HealthCheckAsync(CancellationToken ct = default);
 }
 
 public static class FileStorageExtensions
