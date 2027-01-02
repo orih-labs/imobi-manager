@@ -67,6 +67,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>
         {
+            db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
             // Serialize with CobrancaService.EmitirAsync so no new Emitida charge can be inserted
             // after MarcarComoPagasAsync reads open charges.

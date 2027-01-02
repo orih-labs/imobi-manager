@@ -134,7 +134,7 @@ export default function ContratoWizard() {
       ultimoImovelRef.current = null;
       return;
     }
-    if (imovelDetalhe.isFetching) return;
+    if (imovelDetalhe.isFetching || imovelDetalhe.isError) return;
     if (ultimoImovelRef.current === imovelSelecionado) return;
     const imovel = imovelDetalhe.data?.id === imovelSelecionado ? imovelDetalhe.data : undefined;
     if (imovel) {

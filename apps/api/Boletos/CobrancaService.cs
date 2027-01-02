@@ -91,6 +91,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         var strategy = db.Database.CreateExecutionStrategy();
         var (cobranca, pagadorNome) = await strategy.ExecuteAsync(async () =>
         {
+            db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
 
