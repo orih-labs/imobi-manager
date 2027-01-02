@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -173,7 +174,8 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
         var contrato = await ApiFixture.LerJsonAsync(resposta);
         var contratoId = contrato.GetProperty("id").GetInt32();
-        Assert.Equal("CT-2026-0002", contrato.GetProperty("numero").GetString());
+        var anoAtual = new BusinessClock(TimeProvider.System).Today.Year;
+        Assert.Equal($"CT-{anoAtual}-0002", contrato.GetProperty("numero").GetString());
         Assert.Equal("ativo", contrato.GetProperty("status").GetString());
 
         // Mensalidades: 13 competências com prorata die nas pontas.
@@ -226,13 +228,23 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     {
         var client = await _api.ClienteAdminAsync();
 
+        var seed = await ApiFixture.GetJsonAsync(client, "/api/contratos/1");
+        var inicioSeed = DateOnly.Parse(seed.GetProperty("dataInicio").GetString()!);
+        var fimSeed = DateOnly.Parse(seed.GetProperty("dataFim").GetString()!);
+        var dataEfetiva = new DateOnly(2026, 12, 3);
+        if (dataEfetiva < inicioSeed)
+            dataEfetiva = inicioSeed.AddDays(10);
+        var prazoTotal = fimSeed.DayNumber - inicioSeed.DayNumber;
+        var restantes = fimSeed.DayNumber - dataEfetiva.DayNumber;
+        var multaEsperada = Math.Round(3 * 2500m * ((decimal)restantes / prazoTotal), 2, MidpointRounding.AwayFromZero);
+
         var resposta = await client.PostAsync("/api/contratos/1/encerrar",
-            ApiFixture.Json(new { dataEfetiva = "2026-12-03", motivo = "Rescisão amigável (teste de integração)" }));
+            ApiFixture.Json(new { dataEfetiva = dataEfetiva.ToString("yyyy-MM-dd"), motivo = "Rescisão amigável (teste de integração)" }));
 
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
         var resultado = await ApiFixture.LerJsonAsync(resposta);
         Assert.Equal("rescindido", resultado.GetProperty("status").GetString());
-        Assert.Equal(6284.34m, resultado.GetProperty("multaCobrada").GetDecimal()); // 305/364 × 7500 (Lei 8.245/91)
+        Assert.Equal(multaEsperada, resultado.GetProperty("multaCobrada").GetDecimal()); // Lei 8.245/91
         Assert.True(resultado.GetProperty("mensalidadesCanceladas").GetInt32() >= 10);
 
         var imovel = await ApiFixture.GetJsonAsync(client, "/api/imoveis/1");

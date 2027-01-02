@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -263,7 +264,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     {
         // Financeiro pode gerar (matriz RBAC); João (id 1) é proprietário do imóvel 1.
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
-        var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
+        var competencia = new BusinessClock(TimeProvider.System).Today.AddMonths(-2);
         var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
 
         var resposta = await financeiro.GetAsync(
@@ -282,7 +283,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var resposta = await financeiro.GetAsync(
-            $"/api/prestacao?competencia={DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}&proprietarioId=1");
+            $"/api/prestacao?competencia={new BusinessClock(TimeProvider.System).Today:yyyy-MM-dd}&proprietarioId=1");
 
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
@@ -291,7 +292,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     public async Task PrestacaoDeContas_CorretorNaoPode_Retorna403()
     {
         var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
-        var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
+        var competencia = new BusinessClock(TimeProvider.System).Today.AddMonths(-2);
         var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
 
         var resposta = await corretora.GetAsync(

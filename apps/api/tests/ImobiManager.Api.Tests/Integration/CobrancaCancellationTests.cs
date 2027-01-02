@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -23,7 +24,7 @@ public class CobrancaCancellationTests : IClassFixture<ApiFixture>
     public async Task Lifecycle_Events_Cancel_Open_Charges()
     {
         var financeiro = await _api.ClienteAdminAsync();
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = new BusinessClock(TimeProvider.System).Today;
         var compAtual = new DateOnly(hoje.Year, hoje.Month, 1);
         var inicio = compAtual.AddMonths(-13);
         var fimInicial = compAtual.AddMonths(2).AddDays(14);

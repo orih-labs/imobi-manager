@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -23,7 +24,7 @@ public class DashboardMetricsTests : IClassFixture<ApiFixture>
     public async Task Receivable_Forecast_And_Cash_Collections_Use_Payment_Month()
     {
         var cliente = await _api.ClienteAdminAsync();
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = new BusinessClock(TimeProvider.System).Today;
         var compAtual = new DateOnly(hoje.Year, hoje.Month, 1);
         var chaveAtual = $"{compAtual.Year:0000}-{compAtual.Month:00}";
 

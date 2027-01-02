@@ -1,4 +1,5 @@
 using System.Net;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -17,7 +18,7 @@ public class VistoriaDataFuturaTests : IClassFixture<ApiFixture>
     public async Task VistoriaFutura_NaoPodeSerRealizadaAntesDaData()
     {
         var admin = await _api.ClienteAdminAsync();
-        var agendada = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3).ToString("yyyy-MM-dd");
+        var agendada = new BusinessClock(TimeProvider.System).Today.AddDays(3).ToString("yyyy-MM-dd");
 
         var criacao = await admin.PostAsync("/api/contratos/1/vistorias", ApiFixture.Json(new
         {

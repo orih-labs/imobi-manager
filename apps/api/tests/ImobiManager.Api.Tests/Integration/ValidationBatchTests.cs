@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -12,7 +13,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class ValidationBatchTests : IClassFixture<ApiFixture>
 {
     private readonly ApiFixture _api;
-    private static DateOnly Hoje => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoje => new BusinessClock(TimeProvider.System).Today;
 
     public ValidationBatchTests(ApiFixture api) => _api = api;
 
