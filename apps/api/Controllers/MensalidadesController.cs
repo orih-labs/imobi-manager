@@ -47,9 +47,8 @@ public class MensalidadesController(FinanceiroService service) : ControllerBase
     [Authorize(Roles = "Admin,Financeiro")]
     public async Task<IActionResult> Recibo(int id)
     {
-        var mensalidade = await service.ObterAsync(id);
-        var bytes = service.GerarRecibo(id);
+        var (bytes, contratoNumero, sequencia) = await service.GerarReciboAsync(id);
         return File(bytes, "application/pdf",
-            $"recibo-{mensalidade.ContratoNumero}-{mensalidade.Sequencia:00}.pdf");
+            $"recibo-{contratoNumero}-{sequencia:00}.pdf");
     }
 }

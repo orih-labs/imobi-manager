@@ -39,9 +39,8 @@ public class ContratosController(ContratoService service) : ControllerBase
     [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Pdf(int id)
     {
-        var contrato = await service.ObterAsync(id);
-        var bytes = service.GerarPdf(id);
-        return File(bytes, "application/pdf", $"contrato-{contrato.Numero}.pdf");
+        var (bytes, numero) = await service.GerarPdfAsync(id);
+        return File(bytes, "application/pdf", $"contrato-{numero}.pdf");
     }
 
     /// <summary>RF-CONT-07: encerra (fim natural) ou rescinde (multa limitada).</summary>

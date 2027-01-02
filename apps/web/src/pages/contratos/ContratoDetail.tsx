@@ -69,6 +69,8 @@ export default function ContratoDetail() {
 
   const invalidar = () => {
     qc.invalidateQueries({ queryKey: ['contrato', contratoId] });
+    qc.invalidateQueries({ queryKey: ['contratos'] });
+    qc.invalidateQueries({ queryKey: ['imoveis'] });
     qc.invalidateQueries({ queryKey: ['mensalidades'] });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
   };

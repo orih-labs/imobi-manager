@@ -99,12 +99,9 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             valor += multa + juros;
         }
 
-        // Re-emission cancels still-open charges for the same installment.
         var anteriores = await db.Cobrancas
             .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
             .ToListAsync();
-        foreach (var anterior in anteriores)
-            anterior.Status = CobrancaStatus.Cancelada;
 
         var cobranca = new Cobranca
         {
@@ -122,6 +119,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         };
 
         // Persist before emitting so the gateway receives the real ID (distinct numbers per charge).
+        // Prior open charges are only cancelled once the gateway call succeeds.
         db.Cobrancas.Add(cobranca);
         await db.SaveChangesAsync();
 
@@ -137,12 +135,13 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         catch
         {
             db.Cobrancas.Remove(cobranca);
-            foreach (var anterior in anteriores)
-                anterior.Status = CobrancaStatus.Emitida;
             await db.SaveChangesAsync();
             throw;
         }
 
+        // Cancel prior open charges only after gateway succeeded.
+        foreach (var anterior in anteriores)
+            anterior.Status = CobrancaStatus.Cancelada;
         cobranca.LinhaDigitavel = linha;
         cobranca.PixCopiaECola = pix;
         try

@@ -100,6 +100,41 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task ApiPublica_FiltroAluguel_ExcluiImovelSoVenda()
+    {
+        var admin = await _api.ClienteAdminAsync();
+        var criado = await admin.PostAsync("/api/imoveis", ApiFixture.Json(new
+        {
+            tipoImovel = "apartamento",
+            proprietarioId = 1,
+            logradouro = "Rua Teste Venda",
+            numero = "10",
+            bairro = "Centro",
+            cidade = "São Paulo",
+            uf = "SP",
+            cep = "01000-000",
+            quartos = 1,
+            banheiros = 1,
+            vagas = 0,
+            finalidade = "venda",
+            valorAluguel = 0,
+            valorVenda = 500000,
+            valorCondominio = 0,
+            valorIptu = 0,
+            taxaAdministracaoPercentual = 10,
+            publicarSite = true,
+        }));
+        Assert.Equal(HttpStatusCode.Created, criado.StatusCode);
+        var codigoVenda = (await ApiFixture.LerJsonAsync(criado)).GetProperty("codigo").GetString()!;
+
+        var json = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis?valorAluguelAte=5000&tamanho=50");
+        var codigos = json.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("codigo").GetString()).ToList();
+
+        Assert.DoesNotContain(codigoVenda, codigos);
+    }
+
+    [Fact]
     public async Task ApiPublica_FichaDeImovelNaoPublicado_Retorna404()
     {
         var resposta = await _api.ClienteSite().GetAsync($"{Pub}/imoveis/1");

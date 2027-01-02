@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -19,7 +19,7 @@ import {
 import { Stack, Typography } from '../../ui/layout';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import dayjs from 'dayjs';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiError } from '../../api/client';
 import { ClausulasApi, ContratosApi, ImoveisApi, PessoasApi } from '../../api/endpoints';
@@ -55,7 +55,9 @@ const etapas = ['Imóvel e vigência', 'Valores e garantia', 'Partes', 'Cláusul
 
 export default function ContratoWizard() {
   const toast = useToast();
+  const qc = useQueryClient();
   const navigate = useNavigate();
+  const ultimoImovelRef = useRef<number | null>(null);
   const theme = useTheme();
   const vertical = useMediaQuery(theme.breakpoints.down('md'));
   const [step, setStep] = useState(0);
@@ -128,14 +130,20 @@ export default function ContratoWizard() {
   });
 
   useEffect(() => {
-    if (!imovelSelecionado) return;
-    const imovel = imoveisDisponiveis?.items.find((i) => i.id === imovelSelecionado && i.finalidade !== 'venda');
+    if (!imovelSelecionado) {
+      ultimoImovelRef.current = null;
+      return;
+    }
+    if (ultimoImovelRef.current === imovelSelecionado) return;
+    const imovel = imovelDetalhe.data?.id === imovelSelecionado ? imovelDetalhe.data : undefined;
     if (imovel) {
+      ultimoImovelRef.current = imovelSelecionado;
       setValue('valorAluguel', imovel.valorAluguel ?? 0);
       setValue('valorCondominio', imovel.valorCondominio ?? 0);
       setValue('valorIptu', imovel.valorIptu ?? 0);
+      setValue('taxaAdministracaoPercentual', imovel.taxaAdministracaoPercentual ?? 10);
     }
-  }, [imovelSelecionado, imoveisDisponiveis, setValue]);
+  }, [imovelSelecionado, imovelDetalhe.data, setValue]);
 
   const totalMensal = (valores.valorAluguel ?? 0) + (valores.valorCondominio ?? 0) + (valores.valorIptu ?? 0);
 
@@ -170,6 +178,10 @@ export default function ContratoWizard() {
 
     try {
       const contrato = await ContratosApi.criar(payload);
+      qc.invalidateQueries({ queryKey: ['contratos'] });
+      qc.invalidateQueries({ queryKey: ['imoveis'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['mensalidades'] });
       toast.success(`Contrato ${contrato.numero} gerado com sucesso.`);
       navigate(`/contratos/${contrato.id}`);
     } catch (e) {
@@ -224,7 +236,7 @@ export default function ContratoWizard() {
           <Stack component="ul" spacing={0.5} sx={{ pl: 2, m: 0 }}>
             {pendencias.map((p) => (
               <li key={p.pessoaId}>
-                <Link to={`/pessoas/${p.pessoaId}`} target="_blank">{p.pessoaNome}</Link> — faltam:{' '}
+                <Link to={`/pessoas/${p.pessoaId}`} target="_blank" rel="noopener noreferrer">{p.pessoaNome}</Link> — faltam:{' '}
                 {p.tiposPendentes.map((t) => (
                   <Chip key={t} size="small" color="error" label={DOC_TIPO[t as keyof typeof DOC_TIPO] ?? t} sx={{ ml: 0.5 }} />
                 ))}
@@ -236,7 +248,17 @@ export default function ContratoWizard() {
       {erroGeral && <Alert severity="error">{erroGeral}</Alert>}
 
       <PageCard>
-        <Box component="form" onSubmit={submit}>
+        <Box
+          component="form"
+          onSubmit={(e) => {
+            if (step < 4) {
+              e.preventDefault();
+              void proximo();
+              return;
+            }
+            void submit(e);
+          }}
+        >
           {step === 0 && (
             <Stack spacing={2}>
               <CampoAutocomplete

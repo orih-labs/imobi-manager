@@ -146,19 +146,19 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     }
 
     /// <summary>RF-FIN-03: recibo em PDF (somente após o pagamento).</summary>
-    public byte[] GerarRecibo(int id)
+    public async Task<(byte[] Bytes, string ContratoNumero, int Sequencia)> GerarReciboAsync(int id)
     {
-        var m = db.Mensalidades
+        var m = await db.Mensalidades
             .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
             .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
             .AsNoTracking()
-            .FirstOrDefault(x => x.Id == id)
+            .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new NotFoundException("Mensalidade não encontrada.");
 
         if (m.Status != MensalidadeStatus.Pago)
             throw new ConflictException("O recibo só fica disponível após a baixa do pagamento.");
 
-        return reciboGenerator.Gerar(m);
+        return (reciboGenerator.Gerar(m), m.Contrato!.Numero, m.Sequencia);
     }
 
     /// <summary>RF-FIN-05 (parte 1): marca como atrasadas as pendentes vencidas (job diário).</summary>

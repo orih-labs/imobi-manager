@@ -8,6 +8,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -277,7 +278,7 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
     }
 
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync()
-        => await db.Usuarios.OrderBy(u => u.Nome).Select(u => ToDto(u)).ToListAsync();
+        => await db.Usuarios.AsNoTracking().OrderBy(u => u.Nome).Select(u => ToDto(u)).ToListAsync();
 
     public async Task<UsuarioDto> CriarAsync(CreateUsuarioDto dto)
     {
@@ -298,7 +299,14 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
             Ativo = true
         };
         db.Usuarios.Add(usuario);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException("Já existe um usuário com este e-mail.");
+        }
         return ToDto(usuario);
     }
 

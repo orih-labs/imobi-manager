@@ -419,12 +419,12 @@ public class ContratoService(
     }
 
     /// <summary>RF-CONT-05: PDF do contrato (QuestPDF).</summary>
-    public byte[] GerarPdf(int id)
+    public async Task<(byte[] Bytes, string Numero)> GerarPdfAsync(int id)
     {
-        var contrato = QueryCompleta()
-            .FirstOrDefault(c => c.Id == id)
+        var contrato = await QueryCompleta()
+            .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException("Contrato não encontrado.");
-        return pdfGenerator.Gerar(contrato);
+        return (pdfGenerator.Gerar(contrato), contrato.Numero);
     }
 
     // ------------------------------------------------------------------ jobs
@@ -455,6 +455,7 @@ public class ContratoService(
 
     private IQueryable<Contrato> QueryCompleta() => db.Contratos
         .AsNoTracking()
+        .AsSplitQuery()
         .Include(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
         .Include(c => c.Partes).ThenInclude(p => p.Pessoa!)
         .Include(c => c.Reajustes)
