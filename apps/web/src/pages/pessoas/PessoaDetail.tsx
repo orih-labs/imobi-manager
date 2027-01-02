@@ -49,7 +49,7 @@ function AnaliseModal({ documento, onClose }: { documento: Documento | null; onC
   });
 
   return (
-    <Dialog open={!!documento} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={!!documento} onClose={() => { if (!analisar.isPending) onClose(); }} maxWidth="sm" fullWidth>
       <DialogTitle>Análise — {documento ? DOC_TIPO[documento.tipo] : ''}</DialogTitle>
       <DialogContent>
         {documento && (
@@ -78,7 +78,7 @@ function AnaliseModal({ documento, onClose }: { documento: Documento | null; onC
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose} disabled={analisar.isPending}>Cancelar</Button>
         <Button variant="contained" onClick={() => analisar.mutate()} disabled={analisar.isPending}>
           Registrar análise
         </Button>
@@ -144,7 +144,7 @@ function UploadModal({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose} disabled={enviar.isPending}>Cancelar</Button>
         <Button variant="contained" onClick={() => enviar.mutate()} disabled={!tipo || !arquivo || enviar.isPending}>
           Enviar
         </Button>
