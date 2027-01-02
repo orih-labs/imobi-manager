@@ -172,12 +172,12 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     }
 
     /// <summary>Laudo em PDF.</summary>
-    public byte[] GerarLaudo(int vistoriaId)
+    public async Task<(byte[] Bytes, VistoriaTipo Tipo, string ContratoNumero)> GerarLaudoAsync(int vistoriaId)
     {
-        var vistoria = QueryCompleta()
-            .FirstOrDefault(v => v.Id == vistoriaId)
+        var vistoria = await QueryCompleta()
+            .FirstOrDefaultAsync(v => v.Id == vistoriaId)
             ?? throw new NotFoundException("Vistoria não encontrada.");
-        return pdf.Gerar(vistoria);
+        return (pdf.Gerar(vistoria), vistoria.Tipo, vistoria.Contrato!.Numero);
     }
 
     public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId, CancellationToken ct = default)
@@ -188,6 +188,7 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     }
 
     private IQueryable<Vistoria> QueryCompleta() => db.Vistorias.AsNoTracking()
+        .AsSplitQuery()
         .Include(v => v.Contrato!).ThenInclude(c => c.Imovel!)
         .Include(v => v.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
         .Include(v => v.Itens)

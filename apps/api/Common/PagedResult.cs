@@ -7,7 +7,12 @@ public static class Paging
 {
     public const int TamanhoMaxPagina = 100;
     public const int TamanhoPadrao = 20;
+    public const int PaginaMax = int.MaxValue / TamanhoMaxPagina;
 
     public static (int Pagina, int Tamanho) Normalizar(int? pagina, int? tamanho)
-        => (pagina is > 0 ? pagina.Value : 1, tamanho is > 0 and <= TamanhoMaxPagina ? tamanho.Value : TamanhoPadrao);
+    {
+        var tam = tamanho is > 0 and <= TamanhoMaxPagina ? tamanho.Value : TamanhoPadrao;
+        var pag = pagina is > 0 ? Math.Min(pagina.Value, PaginaMax) : 1;
+        return (pag, tam);
+    }
 }

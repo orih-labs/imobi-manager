@@ -95,9 +95,10 @@ export default function ImovelList() {
   const salvar = useMutation({
     mutationFn: (values: ImovelInput) =>
       editando ? ImoveisApi.atualizar(editando.id, values) : ImoveisApi.criar(values),
-    onSuccess: () => {
+    onSuccess: (data) => {
       toast.success('Imóvel salvo com sucesso.');
       qc.invalidateQueries({ queryKey: ['imoveis'] });
+      qc.invalidateQueries({ queryKey: ['imovel', data.id] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       setDrawerAberto(false);
     },

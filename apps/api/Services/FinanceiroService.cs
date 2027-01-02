@@ -63,38 +63,50 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     {
         if (!Enum.IsDefined(dto.FormaPagamento))
             throw new ValidationException("Forma de pagamento inválida.");
-        var m = await db.Mensalidades
-            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
-            .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
-            .FirstOrDefaultAsync(x => x.Id == id)
-            ?? throw new NotFoundException("Mensalidade não encontrada.");
 
-        if (m.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
-            throw new ConflictException("A mensalidade já foi baixada ou está cancelada.");
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            // Serialize with CobrancaService.EmitirAsync so no new Emitida charge can be inserted
+            // after MarcarComoPagasAsync reads open charges.
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {id} FOR UPDATE");
 
-        var hoje = clock.Today;
-        var dataPagamento = dto.DataPagamento ?? hoje;
-        if (dataPagamento > hoje)
-            throw new ValidationException("A data de pagamento não pode ser futura.");
-        if (dataPagamento < m.Contrato!.DataInicio)
-            throw new ValidationException("A data de pagamento não pode ser anterior ao início do contrato.");
+            var m = await db.Mensalidades
+                .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
+                .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
+                .FirstOrDefaultAsync(x => x.Id == id)
+                ?? throw new NotFoundException("Mensalidade não encontrada.");
 
-        var amountPaid = FinancialCalculator.Round(dto.ValorPago ?? m.ValorTotal);
-        if (amountPaid < m.ValorTotal)
-            throw new ValidationException("A baixa exige quitação integral: o valor pago deve cobrir o total da mensalidade.");
+            if (m.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
+                throw new ConflictException("A mensalidade já foi baixada ou está cancelada.");
 
-        m.Status = MensalidadeStatus.Pago;
-        m.DataPagamento = dataPagamento;
-        m.ValorPago = amountPaid;
-        m.FormaPagamento = dto.FormaPagamento;
-        m.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
-        m.BaixadoPorId = currentUser.Id;
+            var hoje = clock.Today;
+            var dataPagamento = dto.DataPagamento ?? hoje;
+            if (dataPagamento > hoje)
+                throw new ValidationException("A data de pagamento não pode ser futura.");
+            if (dataPagamento < m.Contrato!.DataInicio)
+                throw new ValidationException("A data de pagamento não pode ser anterior ao início do contrato.");
 
-        // B2 — cobranças emitidas para esta mensalidade acompanham a baixa.
-        await CobrancaService.MarcarComoPagasAsync(db, id);
+            var amountPaid = FinancialCalculator.Round(dto.ValorPago ?? m.ValorTotal);
+            if (amountPaid < m.ValorTotal)
+                throw new ValidationException("A baixa exige quitação integral: o valor pago deve cobrir o total da mensalidade.");
 
-        await db.SaveChangesAsync();
-        return ToDto(m);
+            m.Status = MensalidadeStatus.Pago;
+            m.DataPagamento = dataPagamento;
+            m.ValorPago = amountPaid;
+            m.FormaPagamento = dto.FormaPagamento;
+            m.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
+            m.BaixadoPorId = currentUser.Id;
+
+            // B2 — cobranças emitidas para esta mensalidade acompanham a baixa.
+            await CobrancaService.MarcarComoPagasAsync(db, id);
+
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return ToDto(m);
+        });
     }
 
     /// <summary>RF-FIN-02: estorno restaura o status anterior ao pagamento.</summary>
@@ -146,19 +158,19 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     }
 
     /// <summary>RF-FIN-03: recibo em PDF (somente após o pagamento).</summary>
-    public byte[] GerarRecibo(int id)
+    public async Task<(byte[] Bytes, string ContratoNumero, int Sequencia)> GerarReciboAsync(int id)
     {
-        var m = db.Mensalidades
+        var m = await db.Mensalidades
             .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
             .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
             .AsNoTracking()
-            .FirstOrDefault(x => x.Id == id)
+            .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new NotFoundException("Mensalidade não encontrada.");
 
         if (m.Status != MensalidadeStatus.Pago)
             throw new ConflictException("O recibo só fica disponível após a baixa do pagamento.");
 
-        return reciboGenerator.Gerar(m);
+        return (reciboGenerator.Gerar(m), m.Contrato!.Numero, m.Sequencia);
     }
 
     /// <summary>RF-FIN-05 (parte 1): marca como atrasadas as pendentes vencidas (job diário).</summary>

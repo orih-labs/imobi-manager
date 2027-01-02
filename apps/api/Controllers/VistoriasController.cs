@@ -56,10 +56,9 @@ public class VistoriasDetalheController(VistoriaService service) : ControllerBas
     [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Laudo(int id)
     {
-        var vistoria = await _service.ObterAsync(id);
-        var pdf = _service.GerarLaudo(id);
-        var tipo = vistoria.Tipo == VistoriaTipo.Entrada ? "entrada" : "saida";
-        return File(pdf, "application/pdf", $"laudo-vistoria-{tipo}-{vistoria.ContratoNumero}.pdf");
+        var (bytes, vistoriaTipo, contratoNumero) = await _service.GerarLaudoAsync(id);
+        var tipo = vistoriaTipo == VistoriaTipo.Entrada ? "entrada" : "saida";
+        return File(bytes, "application/pdf", $"laudo-vistoria-{tipo}-{contratoNumero}.pdf");
     }
 }
 

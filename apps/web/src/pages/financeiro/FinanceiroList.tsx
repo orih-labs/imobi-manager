@@ -185,15 +185,15 @@ export default function FinanceiroList() {
             label="Competência" views={['year', 'month']} openTo="month" format="MM/YYYY"
             onChange={(d) => {
               setPagina(1);
-              setFiltros((f) => ({ ...f, competencia: d ? d.startOf('month').format('YYYY-MM-DD') : undefined }));
+              setFiltros((f) => ({ ...f, competencia: d && d.isValid() ? d.startOf('month').format('YYYY-MM-DD') : undefined }));
             }}
             slotProps={{ textField: { size: 'small', sx: { width: { xs: '100%', sm: 170 } } } }}
           />
           <DatePicker
-            label="Vencimento a partir de" format="DD/MM/AAAA"
+            label="Vencimento a partir de" format="DD/MM/YYYY"
             onChange={(d) => {
               setPagina(1);
-              setFiltros((f) => ({ ...f, vencimentoDe: d ? d.format('YYYY-MM-DD') : undefined }));
+              setFiltros((f) => ({ ...f, vencimentoDe: d && d.isValid() ? d.format('YYYY-MM-DD') : undefined }));
             }}
             slotProps={{ textField: { size: 'small', sx: { width: { xs: '100%', sm: 200 } } } }}
           />

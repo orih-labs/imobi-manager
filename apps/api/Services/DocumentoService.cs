@@ -75,13 +75,18 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     public async Task<List<PendenciaDocumentalDto>> PendenciasParaContratoAsync(
         IEnumerable<(int PessoaId, PartePapel Papel)> partes, DateOnly dataReferencia)
     {
+        var lista = partes.ToList();
+        var ids = lista.Select(p => p.PessoaId).Distinct().ToList();
+        var pessoas = await db.Pessoas.AsNoTracking()
+            .Include(p => p.Documentos)
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
         var pendencias = new List<PendenciaDocumentalDto>();
-        foreach (var (pessoaId, papelParte) in partes)
+        foreach (var (pessoaId, papelParte) in lista)
         {
-            var pessoa = await db.Pessoas.AsNoTracking()
-                .Include(p => p.Documentos)
-                .FirstOrDefaultAsync(p => p.Id == pessoaId)
-                ?? throw new NotFoundException($"Pessoa {pessoaId} não encontrada.");
+            if (!pessoas.TryGetValue(pessoaId, out var pessoa))
+                throw new NotFoundException($"Pessoa {pessoaId} não encontrada.");
 
             var papelFlag = papelParte == PartePapel.Locatario ? PapelPessoa.Locatario : PapelPessoa.Fiador;
             var tipos = DocumentoRules.Pendencias(papelFlag, pessoa.Documentos, dataReferencia);

@@ -75,13 +75,6 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
 {
     public async Task<Cobranca> EmitirAsync(int mensalidadeId, CobrancaVia via)
     {
-        var mensalidade = await db.Mensalidades
-            .Include(m => m.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
-            .FirstOrDefaultAsync(m => m.Id == mensalidadeId)
-            ?? throw new NotFoundException("Mensalidade não encontrada.");
-
-        if (mensalidade.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
-            throw new ConflictException("Cobrança só pode ser emitida para mensalidade pendente ou atrasada.");
         if (!Enum.IsDefined(via))
             throw new ValidationException("Via de cobrança inválida.");
 
@@ -92,74 +85,97 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
                 $"Provedor de cobrança '{opcoes.Provedor}' ainda não integrado — a ativação aguarda credenciais/configuração.");
 
         var simulada = !opcoes.Ativo || gateway is GatewaySimulado;
-        var valor = mensalidade.ValorTotal;
-        if (mensalidade.Status == MensalidadeStatus.Atrasado)
+        // Lock the installment row while checking status and inserting the new charge so a
+        // concurrent settlement cannot slip in between the check and the insert. The lock is
+        // released before calling the external gateway.
+        var strategy = db.Database.CreateExecutionStrategy();
+        var (cobranca, pagadorNome) = await strategy.ExecuteAsync(async () =>
         {
-            var (_, multa, juros) = Mora.Calcular(mensalidade.Vencimento, mensalidade.ValorTotal, clock.Today);
-            valor += multa + juros;
-        }
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
 
-        // Re-emission cancels still-open charges for the same installment.
-        var anteriores = await db.Cobrancas
-            .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
-            .ToListAsync();
-        foreach (var anterior in anteriores)
-            anterior.Status = CobrancaStatus.Cancelada;
+            var mensalidade = await db.Mensalidades
+                .Include(m => m.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
+                .FirstOrDefaultAsync(m => m.Id == mensalidadeId)
+                ?? throw new NotFoundException("Mensalidade não encontrada.");
 
-        var cobranca = new Cobranca
-        {
-            MensalidadeId = mensalidadeId,
-            Via = via,
-            Status = CobrancaStatus.Emitida,
-            Vencimento = mensalidade.Vencimento,
-            Valor = valor,
-            Provedor = gateway.Provedor,
-            Simulada = simulada,
-            Observacao = simulada
-                ? "Cobrança SIMULADA (gateway inativo) — configure Boletos:Ativo e o provedor para emissão real."
-                : null,
-            EmitidaPorId = currentUser.Id,
-        };
+            if (mensalidade.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
+                throw new ConflictException("Cobrança só pode ser emitida para mensalidade pendente ou atrasada.");
 
-        // Persist before emitting so the gateway receives the real ID (distinct numbers per charge).
-        db.Cobrancas.Add(cobranca);
-        await db.SaveChangesAsync();
+            var valor = mensalidade.ValorTotal;
+            if (mensalidade.Status == MensalidadeStatus.Atrasado)
+            {
+                var (_, multa, juros) = Mora.Calcular(mensalidade.Vencimento, mensalidade.ValorTotal, clock.Today);
+                valor += multa + juros;
+            }
+
+            var nome = mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
+            var nova = new Cobranca
+            {
+                MensalidadeId = mensalidadeId,
+                Via = via,
+                Status = CobrancaStatus.Emitida,
+                Vencimento = mensalidade.Vencimento,
+                Valor = valor,
+                Provedor = gateway.Provedor,
+                Simulada = simulada,
+                Observacao = simulada
+                    ? "Cobrança SIMULADA (gateway inativo) — configure Boletos:Ativo e o provedor para emissão real."
+                    : null,
+                EmitidaPorId = currentUser.Id,
+            };
+
+            // Persist before emitting so the gateway receives the real ID (distinct numbers per charge).
+            // Prior open charges are only cancelled once the gateway call succeeds.
+            db.Cobrancas.Add(nova);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return (nova, nome);
+        });
 
         string? linha;
         string? pix;
         try
         {
             (linha, pix) = await gateway.EmitirAsync(
-                new CobrancaDados(cobranca.Id, cobranca.Valor, cobranca.Vencimento,
-                    mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—"),
+                new CobrancaDados(cobranca.Id, cobranca.Valor, cobranca.Vencimento, pagadorNome),
                 via);
         }
         catch
         {
             db.Cobrancas.Remove(cobranca);
-            foreach (var anterior in anteriores)
-                anterior.Status = CobrancaStatus.Emitida;
             await db.SaveChangesAsync();
             throw;
         }
 
-        cobranca.LinhaDigitavel = linha;
-        cobranca.PixCopiaECola = pix;
-        try
+        // Cancel any still-Emitida prior charges atomically under the installment row lock (never
+        // touches settled rows and avoids stale xmin tokens regardless of how many prior charges
+        // exist), then reload the new charge so its payload is saved without overwriting Status.
+        await FinalizarEmissaoAsync(db, mensalidadeId, cobranca, linha, pix);
+        return cobranca;
+    }
+
+    internal static async Task FinalizarEmissaoAsync(
+        AppDbContext db, int mensalidadeId, Cobranca cobranca, string? linha, string? pix)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // A concurrent payment/cancellation updated Status (and xmin) while the gateway ran.
-            // Reload the latest row and persist only the generated payment payload without overwriting Status.
-            // Kept outside the cleanup catch so a retry failure can never delete a settled charge.
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
             await db.Entry(cobranca).ReloadAsync();
+            if (cobranca.Status == CobrancaStatus.Emitida)
+            {
+                await db.Cobrancas
+                    .Where(c => c.MensalidadeId == mensalidadeId && c.Id < cobranca.Id && c.Status == CobrancaStatus.Emitida)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CobrancaStatus.Cancelada));
+            }
             cobranca.LinhaDigitavel = linha;
             cobranca.PixCopiaECola = pix;
             await db.SaveChangesAsync();
-        }
-        return cobranca;
+            await tx.CommitAsync();
+        });
     }
 
     public async Task<List<Cobranca>> ListarPorMensalidadeAsync(int mensalidadeId)

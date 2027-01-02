@@ -54,13 +54,21 @@ export default function ImovelDetail() {
 
   const definirCapa = useMutation({
     mutationFn: (fotoId: number) => ImoveisApi.definirCapa(imovelId, fotoId),
-    onSuccess: () => { toast.success('Capa definida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
+    onSuccess: () => {
+      toast.success('Capa definida.');
+      qc.invalidateQueries({ queryKey: ['imovel', imovelId] });
+      qc.invalidateQueries({ queryKey: ['imoveis'] });
+    },
     onError: (e) => toast.error(apiError(e).title),
   });
 
   const removerFoto = useMutation({
     mutationFn: (fotoId: number) => ImoveisApi.removerFoto(imovelId, fotoId),
-    onSuccess: () => { toast.success('Foto removida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
+    onSuccess: () => {
+      toast.success('Foto removida.');
+      qc.invalidateQueries({ queryKey: ['imovel', imovelId] });
+      qc.invalidateQueries({ queryKey: ['imoveis'] });
+    },
     onError: (e) => toast.error(apiError(e).title),
   });
 

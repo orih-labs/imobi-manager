@@ -42,8 +42,10 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
         else if (finalidade.HasValue)
             query = query.Where(i => i.Finalidade == finalidade.Value);
         // Faixas de preço: aplicam apenas a imóveis com o preço correspondente.
-        if (valorAluguelDe.HasValue) query = query.Where(i => i.ValorAluguel >= valorAluguelDe.Value);
-        if (valorAluguelAte.HasValue) query = query.Where(i => i.ValorAluguel <= valorAluguelAte.Value);
+        if (valorAluguelDe.HasValue)
+            query = query.Where(i => i.Finalidade != FinalidadeImovel.Venda && i.ValorAluguel >= valorAluguelDe.Value);
+        if (valorAluguelAte.HasValue)
+            query = query.Where(i => i.Finalidade != FinalidadeImovel.Venda && i.ValorAluguel <= valorAluguelAte.Value);
         if (valorVendaDe.HasValue) query = query.Where(i => i.ValorVenda != null && i.ValorVenda >= valorVendaDe.Value);
         if (valorVendaAte.HasValue) query = query.Where(i => i.ValorVenda != null && i.ValorVenda <= valorVendaAte.Value);
         if (quartosMin is > 0) query = query.Where(i => i.Quartos >= quartosMin.Value);
