@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api } from './client.ts';
 import type {
   Checklist, Clausula, ClausulaInput, Contrato, ContratoInput, ContratoResumo,
   Dashboard, Documento, DocumentoStatus, DocumentoTipo, Foto, Imovel, ImovelInput,
@@ -17,7 +17,7 @@ const MIME_EXT: Record<string, string> = {
   'image/gif': '.gif',
 };
 
-function filenameFromResponse(disposition: string | undefined, contentType: string | undefined, fallback: string): string {
+export function filenameFromResponse(disposition: string | undefined, contentType: string | undefined, fallback: string): string {
   let name = fallback;
   if (disposition) {
     const utf8 = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
