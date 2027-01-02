@@ -10,6 +10,13 @@ namespace ImobiManager.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<bool>(
+                name: "Renovacao",
+                table: "reajustes",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.Sql("""
                 DO $$
                 DECLARE duplicados integer;
@@ -30,11 +37,12 @@ namespace ImobiManager.Api.Data.Migrations
                     FROM (
                         SELECT 1
                         FROM reajustes
+                        WHERE "Renovacao" = false
                         GROUP BY "ContratoId", "Competencia"
                         HAVING count(*) > 1
                     ) d;
                     IF duplicados > 0 THEN
-                        RAISE EXCEPTION 'Cannot create unique reajuste competence index: % duplicate group(s)', duplicados;
+                        RAISE EXCEPTION 'Cannot create unique periodic reajuste competence index: % duplicate group(s)', duplicados;
                     END IF;
                 END $$;
                 """);
@@ -51,7 +59,8 @@ namespace ImobiManager.Api.Data.Migrations
                 name: "IX_reajustes_ContratoId_Competencia",
                 table: "reajustes",
                 columns: new[] { "ContratoId", "Competencia" },
-                unique: true);
+                unique: true,
+                filter: "\"Renovacao\" = false");
 
             migrationBuilder.CreateIndex(
                 name: "IX_contratos_ImovelId",
@@ -85,6 +94,10 @@ namespace ImobiManager.Api.Data.Migrations
 
             migrationBuilder.DropIndex(
                 name: "IX_reajustes_ContratoId_Competencia",
+                table: "reajustes");
+
+            migrationBuilder.DropColumn(
+                name: "Renovacao",
                 table: "reajustes");
 
             migrationBuilder.DropIndex(

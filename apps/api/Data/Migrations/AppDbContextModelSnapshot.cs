@@ -833,6 +833,9 @@ namespace ImobiManager.Api.Data.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<bool>("Renovacao")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("ValorAnterior")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -844,7 +847,8 @@ namespace ImobiManager.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ContratoId", "Competencia")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Renovacao\" = false");
 
                     b.ToTable("reajustes", (string)null);
                 });

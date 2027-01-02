@@ -205,7 +205,7 @@ public class ReajusteConfiguration : IEntityTypeConfiguration<Reajuste>
         b.Property(x => x.Percentual).HasPrecision(5, 2);
         b.Property(x => x.ValorAnterior).HasPrecision(18, 2);
         b.Property(x => x.ValorNovo).HasPrecision(18, 2);
-        b.HasIndex(x => new { x.ContratoId, x.Competencia }).IsUnique();
+        b.HasIndex(x => new { x.ContratoId, x.Competencia }).IsUnique().HasFilter("\"Renovacao\" = false");
     }
 }
 
