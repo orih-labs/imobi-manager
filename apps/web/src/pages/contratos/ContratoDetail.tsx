@@ -51,15 +51,18 @@ export default function ContratoDetail() {
   const [pagina, setPagina] = useState(1);
   const [resultado, setResultado] = useState<{ titulo: string; linhas: string[] } | null>(null);
 
-  const { data: contrato } = useQuery<Contrato>({
+  const idValido = Number.isFinite(contratoId) && contratoId > 0;
+  const { data: contrato, isError } = useQuery<Contrato>({
     queryKey: ['contrato', contratoId],
     queryFn: () => ContratosApi.obter(contratoId),
+    enabled: idValido,
   });
 
   const { data: mensalidades } = useQuery({
     queryKey: ['mensalidades', 'contrato', contratoId, pagina],
     queryFn: () => MensalidadesApi.listar({ contratoId, pagina, tamanho: 12 }),
     placeholderData: keepPreviousData,
+    enabled: idValido,
   });
 
   const pdf = useMutation({
@@ -118,9 +121,17 @@ export default function ContratoDetail() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
+  if (!idValido || isError) {
+    return (
+      <PageCard>
+        <Typography color="error">Não foi possível carregar o contrato.</Typography>
+      </PageCard>
+    );
+  }
   if (!contrato) return <PageCard><Typography>Carregando…</Typography></PageCard>;
 
-  const podeGerir = hasRole('Admin', 'Corretor') && contrato.status === 'ativo';
+  const podeCorretagem = hasRole('Admin', 'Corretor');
+  const podeGerir = podeCorretagem && contrato.status === 'ativo';
   const secoes = contrato.clausulasTexto.split('\n\n').map((secao, i) => {
     const idx = secao.indexOf('\n');
     const titulo = idx < 0 ? secao : secao.slice(0, idx);
@@ -144,9 +155,9 @@ export default function ContratoDetail() {
             </Button>
             {podeGerir && (
               <>
-                <EncerrarModal onConfirm={(v) => encerrar.mutate(v)} />
-                <RenovarModal dataFimAtual={contrato.dataFim} onConfirm={(v) => renovar.mutate(v)} />
-                <ReajustarModal dataFim={contrato.dataFim} onConfirm={(v) => reajustar.mutate(v)} />
+                <EncerrarModal isPending={encerrar.isPending} onConfirm={(v) => encerrar.mutateAsync(v)} />
+                <RenovarModal dataFimAtual={contrato.dataFim} isPending={renovar.isPending} onConfirm={(v) => renovar.mutateAsync(v)} />
+                <ReajustarModal dataFim={contrato.dataFim} isPending={reajustar.isPending} onConfirm={(v) => reajustar.mutateAsync(v)} />
               </>
             )}
             <Button onClick={() => navigate('/contratos')}>Voltar</Button>
@@ -240,7 +251,7 @@ export default function ContratoDetail() {
         ))}
       </PageCard>
 
-      <VistoriasCard contratoId={contrato.id} />
+      {podeCorretagem && <VistoriasCard contratoId={contrato.id} />}
 
       {contrato.reajustes.length > 0 && (
         <PageCard titulo="Histórico de reajustes">
@@ -279,19 +290,38 @@ export default function ContratoDetail() {
   );
 }
 
-function EncerrarModal({ onConfirm }: { onConfirm: (v: { dataEfetiva: string; motivo: string | null }) => void }) {
+function EncerrarModal({
+  isPending, onConfirm,
+}: {
+  isPending: boolean;
+  onConfirm: (v: { dataEfetiva: string; motivo: string | null }) => Promise<unknown>;
+}) {
   const [aberto, setAberto] = useState(false);
-  const { control, handleSubmit } = useForm<{ dataEfetiva: dayjs.Dayjs; motivo: string }>({
+  const { control, handleSubmit, reset } = useForm<{ dataEfetiva: dayjs.Dayjs; motivo: string }>({
     defaultValues: { dataEfetiva: dayjs(), motivo: '' },
+  });
+
+  const abrir = () => {
+    reset({ dataEfetiva: dayjs(), motivo: '' });
+    setAberto(true);
+  };
+
+  const confirmar = handleSubmit(async (v) => {
+    try {
+      await onConfirm({ dataEfetiva: v.dataEfetiva.format('YYYY-MM-DD'), motivo: v.motivo || null });
+      setAberto(false);
+    } catch {
+      // Error toast is handled by mutation onError; keep modal open.
+    }
   });
 
   return (
     <>
-      <Button color="error" onClick={() => setAberto(true)}>Encerrar / rescindir</Button>
+      <Button color="error" onClick={abrir}>Encerrar / rescindir</Button>
       <Dialog open={aberto} onClose={() => setAberto(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Encerramento ou rescisão</DialogTitle>
         <DialogContent>
-          <Stack component="form" spacing={2} sx={{ mt: 1 }} onSubmit={handleSubmit((v) => { onConfirm({ dataEfetiva: v.dataEfetiva.format('YYYY-MM-DD'), motivo: v.motivo || null }); setAberto(false); })}>
+          <Stack id="encerrar-form" component="form" spacing={2} sx={{ mt: 1 }} onSubmit={confirmar}>
             <CampoData control={control} name="dataEfetiva" label="Data efetiva da desocupação" rules={{ required: 'Obrigatório' }} />
             <CampoTexto control={control} name="motivo" label="Motivo (opcional)" multiline rows={2} placeholder="Ex.: acordo entre as partes, mudança da locatária…" />
             <Typography variant="caption" color="text.secondary">
@@ -301,8 +331,8 @@ function EncerrarModal({ onConfirm }: { onConfirm: (v: { dataEfetiva: string; mo
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAberto(false)}>Cancelar</Button>
-          <Button color="error" variant="contained" onClick={handleSubmit((v) => { onConfirm({ dataEfetiva: v.dataEfetiva.format('YYYY-MM-DD'), motivo: v.motivo || null }); setAberto(false); })}>
+          <Button onClick={() => setAberto(false)} disabled={isPending}>Cancelar</Button>
+          <Button type="submit" form="encerrar-form" color="error" variant="contained" disabled={isPending}>
             Confirmar
           </Button>
         </DialogActions>
@@ -312,50 +342,79 @@ function EncerrarModal({ onConfirm }: { onConfirm: (v: { dataEfetiva: string; mo
 }
 
 function RenovarModal({
-  dataFimAtual, onConfirm,
+  dataFimAtual, isPending, onConfirm,
 }: {
   dataFimAtual: string;
-  onConfirm: (v: { novaDataFim: string; novoValorAluguel: number | null }) => void;
+  isPending: boolean;
+  onConfirm: (v: { novaDataFim: string; novoValorAluguel: number | null }) => Promise<unknown>;
 }) {
   const [aberto, setAberto] = useState(false);
-  const { control, handleSubmit } = useForm<{ novaDataFim: dayjs.Dayjs; novoValorAluguel: number | null }>({
+  const { control, handleSubmit, reset } = useForm<{ novaDataFim: dayjs.Dayjs; novoValorAluguel: number | null }>({
     defaultValues: { novaDataFim: dayjs(dataFimAtual).add(12, 'month'), novoValorAluguel: null },
   });
 
-  const confirmar = handleSubmit((v) => {
-    onConfirm({ novaDataFim: v.novaDataFim.format('YYYY-MM-DD'), novoValorAluguel: v.novoValorAluguel ?? null });
-    setAberto(false);
+  const abrir = () => {
+    reset({ novaDataFim: dayjs(dataFimAtual).add(12, 'month'), novoValorAluguel: null });
+    setAberto(true);
+  };
+
+  const confirmar = handleSubmit(async (v) => {
+    try {
+      await onConfirm({ novaDataFim: v.novaDataFim.format('YYYY-MM-DD'), novoValorAluguel: v.novoValorAluguel ?? null });
+      setAberto(false);
+    } catch {
+      // Error toast is handled by mutation onError; keep modal open.
+    }
   });
 
   return (
     <>
-      <Button onClick={() => setAberto(true)}>Renovar</Button>
+      <Button onClick={abrir}>Renovar</Button>
       <Dialog open={aberto} onClose={() => setAberto(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Renovação</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+          <Stack id="renovar-form" component="form" spacing={2} sx={{ mt: 1 }} onSubmit={confirmar}>
             <CampoData control={control} name="novaDataFim" label="Nova data final" rules={{ required: 'Obrigatório' }} />
-            <CampoNumero control={control} name="novoValorAluguel" label="Novo aluguel (opcional — atualiza pendentes)" prefix="R$" min={0.01} />
+            <CampoNumero
+              control={control}
+              name="novoValorAluguel"
+              label="Novo aluguel (opcional — atualiza pendentes)"
+              prefix="R$"
+              min={0.01}
+              rules={{ validate: (val) => (val == null || Number(val) >= 0.01 ? true : 'Informe um valor positivo') }}
+            />
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAberto(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={confirmar}>Renovar</Button>
+          <Button onClick={() => setAberto(false)} disabled={isPending}>Cancelar</Button>
+          <Button type="submit" form="renovar-form" variant="contained" disabled={isPending}>Renovar</Button>
         </DialogActions>
       </Dialog>
     </>
   );
 }
 
-function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v: { competencia: string; percentual: number }) => void }) {
+function ReajustarModal({
+  dataFim, isPending, onConfirm,
+}: {
+  dataFim: string;
+  isPending: boolean;
+  onConfirm: (v: { competencia: string; percentual: number }) => Promise<unknown>;
+}) {
   const toast = useToast();
   const [aberto, setAberto] = useState(false);
   const [sugerindo, setSugerindo] = useState(false);
   const [fonteIndice, setFonteIndice] = useState<string | null>(null);
   const limite = dayjs(dataFim);
-  const { control, handleSubmit, setValue } = useForm<{ competencia: dayjs.Dayjs; percentual: number }>({
+  const { control, handleSubmit, setValue, reset } = useForm<{ competencia: dayjs.Dayjs; percentual: number }>({
     defaultValues: { competencia: dayjs().startOf('month'), percentual: 0 },
   });
+
+  const abrir = () => {
+    reset({ competencia: dayjs().startOf('month'), percentual: 0 });
+    setFonteIndice(null);
+    setAberto(true);
+  };
 
   const sugerirIpca = async () => {
     setSugerindo(true);
@@ -370,20 +429,37 @@ function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v
     }
   };
 
-  const confirmar = handleSubmit((v) => {
-    onConfirm({ competencia: v.competencia.format('YYYY-MM-DD'), percentual: v.percentual });
-    setAberto(false);
+  const confirmar = handleSubmit(async (v) => {
+    try {
+      await onConfirm({ competencia: v.competencia.format('YYYY-MM-DD'), percentual: v.percentual });
+      setAberto(false);
+    } catch {
+      // Error toast is handled by mutation onError; keep modal open.
+    }
   });
 
   return (
     <>
-      <Button onClick={() => setAberto(true)}>Reajustar</Button>
+      <Button onClick={abrir}>Reajustar</Button>
       <Dialog open={aberto} onClose={() => setAberto(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Reajuste de aluguel</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+          <Stack id="reajustar-form" component="form" spacing={2} sx={{ mt: 1 }} onSubmit={confirmar}>
             <CampoData control={control} name="competencia" label="Competência a partir da qual vale o novo valor" maxDate={limite} rules={{ required: 'Obrigatório' }} />
-            <CampoNumero control={control} name="percentual" label="Percentual (%)" suffix="%" min={0.01} max={50} helperText={fonteIndice ?? undefined} rules={{ required: 'Obrigatório' }} />
+            <CampoNumero
+              control={control}
+              name="percentual"
+              label="Percentual (%)"
+              suffix="%"
+              min={0.01}
+              max={50}
+              helperText={fonteIndice ?? undefined}
+              rules={{
+                required: 'Obrigatório',
+                min: { value: 0.01, message: 'Mínimo de 0,01%' },
+                max: { value: 50, message: 'Máximo de 50%' },
+              }}
+            />
             <Button variant="text" onClick={sugerirIpca} disabled={sugerindo} sx={{ alignSelf: 'flex-start' }}>
               Sugerir IPCA acumulado de 12 meses (IBGE)
             </Button>
@@ -393,8 +469,8 @@ function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAberto(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={confirmar}>Aplicar</Button>
+          <Button onClick={() => setAberto(false)} disabled={isPending}>Cancelar</Button>
+          <Button type="submit" form="reajustar-form" variant="contained" disabled={isPending}>Aplicar</Button>
         </DialogActions>
       </Dialog>
     </>

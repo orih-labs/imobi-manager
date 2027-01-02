@@ -74,7 +74,11 @@ export default function AppLayout() {
       {menus.map((item) => (
         <ListItemButton
           key={item.key}
-          selected={location.pathname === item.key}
+          selected={
+            item.key === '/'
+              ? location.pathname === '/'
+              : location.pathname === item.key || location.pathname.startsWith(`${item.key}/`)
+          }
           onClick={() => irPara(item.key)}
           sx={{
             borderRadius: 2,

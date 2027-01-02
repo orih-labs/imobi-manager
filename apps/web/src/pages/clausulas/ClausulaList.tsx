@@ -100,7 +100,7 @@ export default function ClausulaList() {
                 descricao={c.ativa ? 'Ela deixa de aparecer no wizard de contratos.' : 'Ela volta a aparecer no wizard de contratos.'}
                 onConfirm={() => alternarAtiva.mutate(c)}
               >
-                <Switch checked={c.ativa} />
+                <Switch checked={c.ativa} onChange={(e) => e.preventDefault()} />
               </Confirmar>
             ),
           },

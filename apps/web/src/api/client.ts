@@ -12,7 +12,14 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (r) => r,
-  (error) => {
+  async (error) => {
+    if (error.response?.data instanceof Blob && error.response.data.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text());
+      } catch {
+        // Keep original blob if JSON parsing fails.
+      }
+    }
     if (error.response?.status === 401) {
       // Ignore a 401 for a token that is no longer stored, or for a request sent without a token: a
       // superseded request (e.g. an older /auth/me or an unauthenticated call finishing after another

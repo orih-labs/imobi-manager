@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -72,6 +72,7 @@ export default function PessoaList() {
   const [pagina, setPagina] = useState(1);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [editando, setEditando] = useState<PessoaResumo | null>(null);
+  const formReqRef = useRef(0);
   const { control, handleSubmit, reset } = useForm<FormValues>({ defaultValues: vazio });
 
   const { data, isLoading } = useQuery({
@@ -102,31 +103,38 @@ export default function PessoaList() {
   });
 
   const abrirForm = async (pessoa: PessoaResumo | null) => {
+    const reqId = ++formReqRef.current;
     setEditando(pessoa);
     if (pessoa) {
-      const detalhe = await PessoasApi.obter(pessoa.id);
-      reset({
-        nome: detalhe.nome,
-        tipoPessoa: detalhe.tipoPessoa,
-        cpfCnpj: detalhe.cpfCnpj ?? '',
-        rg: detalhe.rg ?? '',
-        orgaoEmissor: detalhe.orgaoEmissor ?? '',
-        nacionalidade: detalhe.nacionalidade ?? '',
-        estadoCivil: detalhe.estadoCivil ?? '',
-        profissao: detalhe.profissao ?? '',
-        email: detalhe.email ?? '',
-        telefone: detalhe.telefone ?? '',
-        enderecoLogradouro: detalhe.enderecoLogradouro ?? '',
-        enderecoNumero: detalhe.enderecoNumero ?? '',
-        enderecoComplemento: detalhe.enderecoComplemento ?? '',
-        enderecoBairro: detalhe.enderecoBairro ?? '',
-        enderecoCidade: detalhe.enderecoCidade ?? '',
-        enderecoUf: detalhe.enderecoUf ?? '',
-        enderecoCep: detalhe.enderecoCep ?? '',
-        papeis: detalhe.papeis,
-        papeisList: detalhe.papeis.split(',').map((p) => p.trim()).filter(Boolean),
-        observacoes: detalhe.observacoes ?? '',
-      });
+      try {
+        const detalhe = await PessoasApi.obter(pessoa.id);
+        if (reqId !== formReqRef.current) return;
+        reset({
+          nome: detalhe.nome,
+          tipoPessoa: detalhe.tipoPessoa,
+          cpfCnpj: detalhe.cpfCnpj ?? '',
+          rg: detalhe.rg ?? '',
+          orgaoEmissor: detalhe.orgaoEmissor ?? '',
+          nacionalidade: detalhe.nacionalidade ?? '',
+          estadoCivil: detalhe.estadoCivil ?? '',
+          profissao: detalhe.profissao ?? '',
+          email: detalhe.email ?? '',
+          telefone: detalhe.telefone ?? '',
+          enderecoLogradouro: detalhe.enderecoLogradouro ?? '',
+          enderecoNumero: detalhe.enderecoNumero ?? '',
+          enderecoComplemento: detalhe.enderecoComplemento ?? '',
+          enderecoBairro: detalhe.enderecoBairro ?? '',
+          enderecoCidade: detalhe.enderecoCidade ?? '',
+          enderecoUf: detalhe.enderecoUf ?? '',
+          enderecoCep: detalhe.enderecoCep ?? '',
+          papeis: detalhe.papeis,
+          papeisList: detalhe.papeis.split(',').map((p) => p.trim()).filter(Boolean),
+          observacoes: detalhe.observacoes ?? '',
+        });
+      } catch (e) {
+        if (reqId === formReqRef.current) toast.error(apiError(e).title);
+        return;
+      }
     } else {
       reset(vazio);
     }
@@ -185,15 +193,15 @@ export default function PessoaList() {
           </Stack>
         )}
         colunas={[
-          { title: 'Nome', dataIndex: 'nome', render: (n, r) => <Link to={`/pessoas/${r.id}`}>{n}</Link> },
+          { title: 'Nome', dataIndex: 'nome', render: (n, r) => <Link to={`/pessoas/${r.id}`} onClick={(e) => e.stopPropagation()}>{n}</Link> },
           { title: 'Tipo', dataIndex: 'tipoPessoa', render: (t: keyof typeof TIPO_PESSOA) => TIPO_PESSOA[t] },
           { title: 'Documento', dataIndex: 'cpfCnpj' },
           { title: 'Telefone', dataIndex: 'telefone' },
           { title: 'Papéis', dataIndex: 'papeis', render: papeisLabel },
           {
-            title: 'Docs', dataIndex: 'id',
+            title: 'Status', dataIndex: 'ativo',
             render: (_: unknown, r) => (
-              <Chip size="small" label={r.ativo ? 'OK' : 'Inativo'} color={r.ativo ? 'default' : 'error'} />
+              <Chip size="small" label={r.ativo ? 'Ativo' : 'Inativo'} color={r.ativo ? 'default' : 'error'} />
             ),
           },
           ...(podeEditar

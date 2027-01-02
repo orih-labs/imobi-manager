@@ -217,13 +217,13 @@ export function CampoData<T extends FieldValues>({
 }
 
 export function CampoRadio<T extends FieldValues>({
-  control, name, label, options, disabled, required,
+  control, name, label, options, rules, disabled, required,
 }: Base<T> & { options: { value: string; label: string }[] }) {
   return (
     <Controller
       control={control}
       name={name}
-      rules={{ required: required ? 'Obrigatório' : false }}
+      rules={{ ...rules, ...(required && !rules?.required ? { required: 'Obrigatório' } : {}) }}
       render={({ field, fieldState }) => (
         <FormControl error={!!fieldState.error} disabled={disabled}>
           <FormLabel>{label}</FormLabel>
@@ -240,17 +240,21 @@ export function CampoRadio<T extends FieldValues>({
 }
 
 export function CampoCheckbox<T extends FieldValues>({
-  control, name, label,
+  control, name, label, rules, disabled,
 }: Base<T>) {
   return (
     <Controller
       control={control}
       name={name}
-      render={({ field }) => (
-        <FormControlLabel
-          control={<Checkbox checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />}
-          label={label}
-        />
+      rules={rules}
+      render={({ field, fieldState }) => (
+        <FormControl error={!!fieldState.error} disabled={disabled}>
+          <FormControlLabel
+            control={<Checkbox checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} disabled={disabled} />}
+            label={label}
+          />
+          {fieldState.error && <FormHelperText>{fieldState.error.message}</FormHelperText>}
+        </FormControl>
       )}
     />
   );
