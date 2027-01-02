@@ -63,8 +63,8 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // Emite PIX para a mensalidade atrasada do seed (id 2).
-        var referenceDate = DateOnly.FromDateTime(DateTime.UtcNow);
-        _api.Clock.FixedUtcNow = referenceDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var referenceDate = new BusinessClock(TimeProvider.System).Today;
+        _api.Clock.FixedUtcNow = referenceDate.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
         HttpResponseMessage emissao;
         try
         {
