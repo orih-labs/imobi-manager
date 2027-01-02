@@ -293,9 +293,12 @@ public static class DbInitializer
         }
 
         // -------------------------------------------------------------- imóveis
+        var codigosImoveis = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('imovel_codigo_seq') AS \"Value\" FROM generate_series(1, 3)")
+            .ToListAsync();
         var imovel1 = new Imovel
         {
-            Codigo = "IM-00001", TipoImovel = TipoImovel.Apartamento, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[0]:D5}", TipoImovel = TipoImovel.Apartamento, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario1.Id,
             Logradouro = "Rua das Acácias", Numero = "123", Complemento = "Apto 42, bloco B",
             Bairro = "Vila Mariana", Cidade = "São Paulo", Uf = "SP", Cep = "04103-000",
@@ -306,7 +309,7 @@ public static class DbInitializer
         };
         var imovel2 = new Imovel
         {
-            Codigo = "IM-00002", TipoImovel = TipoImovel.Casa, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[1]:D5}", TipoImovel = TipoImovel.Casa, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario2.Id,
             Logradouro = "Av. Atlântica", Numero = "456", Bairro = "Jardins", Cidade = "São Paulo", Uf = "SP",
             Cep = "01410-000", Quartos = 3, Banheiros = 3, Vagas = 2, AreaUtil = 180m, AreaTotal = 320m,
@@ -321,7 +324,7 @@ public static class DbInitializer
         };
         var imovel3 = new Imovel
         {
-            Codigo = "IM-00003", TipoImovel = TipoImovel.SalaComercial, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[2]:D5}", TipoImovel = TipoImovel.SalaComercial, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario2.Id,
             Logradouro = "Rua Comendador Antônio", Numero = "789", Complemento = "Conj. 1203",
             Bairro = "Centro", Cidade = "São Paulo", Uf = "SP", Cep = "01008-000",
@@ -360,9 +363,12 @@ public static class DbInitializer
             Observacoes: "Contrato de demonstração criado pelo seed inicial."
         );
 
+        var numeroSeq = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('contrato_numero_seq') AS \"Value\"")
+            .SingleAsync();
         var contrato = new Contrato
         {
-            Numero = $"CT-{hoje.Year}-0001",
+            Numero = $"CT-{hoje.Year}-{numeroSeq:D4}",
             ImovelId = imovel1.Id,
             DataInicio = createDto.DataInicio,
             DataFim = createDto.DataFim,
@@ -399,18 +405,6 @@ public static class DbInitializer
 
         db.Contratos.Add(contrato);
         await db.SaveChangesAsync();
-
-        // Sync PostgreSQL sequences past seeded codes/numbers so the next insert never collides.
-        await db.Database.ExecuteSqlRawAsync("""
-            SELECT setval(
-                'imovel_codigo_seq',
-                GREATEST(COALESCE((SELECT MAX(CAST(split_part("Codigo", '-', 2) AS bigint)) FROM imoveis WHERE "Codigo" ~ '^IM-[0-9]+$'), 0), 1),
-                EXISTS (SELECT 1 FROM imoveis WHERE "Codigo" ~ '^IM-[0-9]+$'));
-            SELECT setval(
-                'contrato_numero_seq',
-                GREATEST(COALESCE((SELECT MAX(CAST(split_part("Numero", '-', 3) AS bigint)) FROM contratos WHERE "Numero" ~ '^CT-[0-9]+-[0-9]+$'), 0), 1),
-                EXISTS (SELECT 1 FROM contratos WHERE "Numero" ~ '^CT-[0-9]+-[0-9]+$'));
-            """);
     }
 
     private static async Task AdicionarDocumentoDemoAsync(

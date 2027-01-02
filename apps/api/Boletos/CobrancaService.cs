@@ -133,7 +133,19 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
                 via);
             cobranca.LinhaDigitavel = linha;
             cobranca.PixCopiaECola = pix;
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent payment/cancellation updated Status (and xmin) while the gateway ran.
+                // Reload the latest row and persist only the generated payment payload without overwriting Status.
+                await db.Entry(cobranca).ReloadAsync();
+                cobranca.LinhaDigitavel = linha;
+                cobranca.PixCopiaECola = pix;
+                await db.SaveChangesAsync();
+            }
             return cobranca;
         }
         catch

@@ -325,16 +325,29 @@ public class ContratoService(
         if (novoValor != valorAnterior)
         {
             contrato.ValorAluguel = novoValor;
-            db.Reajustes.Add(new Reajuste
+            var compRenovacao = new DateOnly(inicioRenovacao.Year, inicioRenovacao.Month, 1);
+            var existente = await db.Reajustes
+                .FirstOrDefaultAsync(r => r.ContratoId == id && r.Competencia == compRenovacao);
+            if (existente is not null)
             {
-                ContratoId = id,
-                Competencia = new DateOnly(inicioRenovacao.Year, inicioRenovacao.Month, 1),
-                Indice = contrato.IndiceReajuste,
-                Percentual = Math.Round((novoValor / valorAnterior - 1m) * 100m, 2, MidpointRounding.AwayFromZero),
-                ValorAnterior = valorAnterior,
-                ValorNovo = novoValor,
-                AplicadoPorId = currentUser.Id
-            });
+                existente.ValorNovo = novoValor;
+                existente.Percentual = Math.Round((novoValor / existente.ValorAnterior - 1m) * 100m, 2, MidpointRounding.AwayFromZero);
+                existente.AplicadoEm = DateTime.UtcNow;
+                existente.AplicadoPorId = currentUser.Id;
+            }
+            else
+            {
+                db.Reajustes.Add(new Reajuste
+                {
+                    ContratoId = id,
+                    Competencia = compRenovacao,
+                    Indice = contrato.IndiceReajuste,
+                    Percentual = Math.Round((novoValor / valorAnterior - 1m) * 100m, 2, MidpointRounding.AwayFromZero),
+                    ValorAnterior = valorAnterior,
+                    ValorNovo = novoValor,
+                    AplicadoPorId = currentUser.Id
+                });
+            }
         }
 
         contrato.DataFim = dto.NovaDataFim;
