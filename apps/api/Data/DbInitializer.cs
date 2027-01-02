@@ -42,12 +42,33 @@ public static class DbInitializer
                 $"Banco \"{new NpgsqlConnectionStringBuilder(cs).Database}\" inexistente ou inacessível. " +
                 "Crie o banco antes de iniciar fora de Development/Testing (CREATE DATABASE não é executado aqui).");
 
-        await db.Database.MigrateAsync();
-        if (demo)
-            await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
-        else
-            await BootstrapAdminAsync(db, configuration,
-                rootServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer)));
+        // Serialize concurrent replicas running migrations/seed/bootstrap on startup.
+        const long initAdvisoryLockId = 7349218456123;
+        var previousTimeout = db.Database.GetCommandTimeout();
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock({initAdvisoryLockId})");
+            try
+            {
+                await db.Database.MigrateAsync();
+                if (demo)
+                    await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
+                else
+                    await BootstrapAdminAsync(db, configuration,
+                        rootServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer)));
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({initAdvisoryLockId})");
+            }
+        }
+        finally
+        {
+            db.Database.SetCommandTimeout(previousTimeout);
+            await db.Database.CloseConnectionAsync();
+        }
     }
 
     /// <summary>
@@ -272,9 +293,12 @@ public static class DbInitializer
         }
 
         // -------------------------------------------------------------- imóveis
+        var codigosImoveis = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('imovel_codigo_seq') AS \"Value\" FROM generate_series(1, 3)")
+            .ToListAsync();
         var imovel1 = new Imovel
         {
-            Codigo = "IM-00001", TipoImovel = TipoImovel.Apartamento, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[0]:D5}", TipoImovel = TipoImovel.Apartamento, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario1.Id,
             Logradouro = "Rua das Acácias", Numero = "123", Complemento = "Apto 42, bloco B",
             Bairro = "Vila Mariana", Cidade = "São Paulo", Uf = "SP", Cep = "04103-000",
@@ -285,7 +309,7 @@ public static class DbInitializer
         };
         var imovel2 = new Imovel
         {
-            Codigo = "IM-00002", TipoImovel = TipoImovel.Casa, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[1]:D5}", TipoImovel = TipoImovel.Casa, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario2.Id,
             Logradouro = "Av. Atlântica", Numero = "456", Bairro = "Jardins", Cidade = "São Paulo", Uf = "SP",
             Cep = "01410-000", Quartos = 3, Banheiros = 3, Vagas = 2, AreaUtil = 180m, AreaTotal = 320m,
@@ -300,7 +324,7 @@ public static class DbInitializer
         };
         var imovel3 = new Imovel
         {
-            Codigo = "IM-00003", TipoImovel = TipoImovel.SalaComercial, Status = StatusImovel.Disponivel,
+            Codigo = $"IM-{codigosImoveis[2]:D5}", TipoImovel = TipoImovel.SalaComercial, Status = StatusImovel.Disponivel,
             ProprietarioId = proprietario2.Id,
             Logradouro = "Rua Comendador Antônio", Numero = "789", Complemento = "Conj. 1203",
             Bairro = "Centro", Cidade = "São Paulo", Uf = "SP", Cep = "01008-000",
@@ -339,9 +363,12 @@ public static class DbInitializer
             Observacoes: "Contrato de demonstração criado pelo seed inicial."
         );
 
+        var numeroSeq = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('contrato_numero_seq') AS \"Value\"")
+            .SingleAsync();
         var contrato = new Contrato
         {
-            Numero = $"CT-{hoje.Year}-0001",
+            Numero = $"CT-{hoje.Year}-{numeroSeq:D4}",
             ImovelId = imovel1.Id,
             DataInicio = createDto.DataInicio,
             DataFim = createDto.DataFim,

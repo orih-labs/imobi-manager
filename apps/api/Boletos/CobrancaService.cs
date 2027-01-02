@@ -125,16 +125,14 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         db.Cobrancas.Add(cobranca);
         await db.SaveChangesAsync();
 
+        string? linha;
+        string? pix;
         try
         {
-            var (linha, pix) = await gateway.EmitirAsync(
+            (linha, pix) = await gateway.EmitirAsync(
                 new CobrancaDados(cobranca.Id, cobranca.Valor, cobranca.Vencimento,
                     mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—"),
                 via);
-            cobranca.LinhaDigitavel = linha;
-            cobranca.PixCopiaECola = pix;
-            await db.SaveChangesAsync();
-            return cobranca;
         }
         catch
         {
@@ -144,6 +142,24 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             await db.SaveChangesAsync();
             throw;
         }
+
+        cobranca.LinhaDigitavel = linha;
+        cobranca.PixCopiaECola = pix;
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent payment/cancellation updated Status (and xmin) while the gateway ran.
+            // Reload the latest row and persist only the generated payment payload without overwriting Status.
+            // Kept outside the cleanup catch so a retry failure can never delete a settled charge.
+            await db.Entry(cobranca).ReloadAsync();
+            cobranca.LinhaDigitavel = linha;
+            cobranca.PixCopiaECola = pix;
+            await db.SaveChangesAsync();
+        }
+        return cobranca;
     }
 
     public async Task<List<Cobranca>> ListarPorMensalidadeAsync(int mensalidadeId)

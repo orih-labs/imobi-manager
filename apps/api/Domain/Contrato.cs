@@ -93,6 +93,8 @@ public class Reajuste
     public decimal ValorNovo { get; set; }
     public int AplicadoPorId { get; set; }
     public DateTime AplicadoEm { get; set; } = DateTime.UtcNow;
+    /// <summary>True when created by a contract renewal rather than a periodic adjustment.</summary>
+    public bool Renovacao { get; set; }
 }
 
 /// <summary>Cobrança mensal gerada a partir da vigência do contrato.</summary>

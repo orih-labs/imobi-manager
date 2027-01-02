@@ -214,8 +214,10 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
 
     private async Task<string> ProximoCodigoAsync()
     {
-        var total = await db.Imoveis.CountAsync();
-        return $"IM-{total + 1:D5}";
+        var next = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('imovel_codigo_seq') AS \"Value\"")
+            .SingleAsync();
+        return $"IM-{next:D5}";
     }
 
     private static void Aplicar(Imovel i, CreateUpdateImovelDto dto)

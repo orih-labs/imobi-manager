@@ -15,6 +15,7 @@ public class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
         b.Property(x => x.SenhaHash).HasMaxLength(200).IsRequired();
         b.HasIndex(x => x.Email).IsUnique();
         b.Property(x => x.Role).HasConversion<int>();
+        b.Property<uint>("xmin").IsRowVersion();
     }
 }
 
@@ -79,6 +80,7 @@ public class ImovelConfiguration : IEntityTypeConfiguration<Imovel>
         b.Property(x => x.ObservacoesInternas);
         b.Property(x => x.AnuncioTitulo).HasMaxLength(150);
         b.Property(x => x.AnuncioDescricao);
+        b.Property<uint>("xmin").IsRowVersion();
 
         b.HasOne(x => x.Proprietario).WithMany()
             .HasForeignKey(x => x.ProprietarioId).OnDelete(DeleteBehavior.Restrict);
@@ -116,6 +118,7 @@ public class DocumentoConfiguration : IEntityTypeConfiguration<Documento>
             .HasForeignKey(a => a.DocumentoId).OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(x => new { x.PessoaId, x.Tipo });
+        b.Property<uint>("xmin").IsRowVersion();
     }
 }
 
@@ -149,6 +152,8 @@ public class ContratoConfiguration : IEntityTypeConfiguration<Contrato>
         b.HasKey(x => x.Id);
         b.Property(x => x.Numero).HasMaxLength(20).IsRequired();
         b.HasIndex(x => x.Numero).IsUnique();
+        b.HasIndex(x => x.ImovelId).IsUnique().HasFilter("\"Status\" = 1");
+        b.Property<uint>("xmin").IsRowVersion();
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.Garantia).HasConversion<int>();
         b.Property(x => x.IndiceReajuste).HasConversion<int>();
@@ -200,6 +205,7 @@ public class ReajusteConfiguration : IEntityTypeConfiguration<Reajuste>
         b.Property(x => x.Percentual).HasPrecision(5, 2);
         b.Property(x => x.ValorAnterior).HasPrecision(18, 2);
         b.Property(x => x.ValorNovo).HasPrecision(18, 2);
+        b.HasIndex(x => new { x.ContratoId, x.Competencia }).IsUnique().HasFilter("\"Renovacao\" = false");
     }
 }
 
@@ -217,6 +223,7 @@ public class MensalidadeConfiguration : IEntityTypeConfiguration<Mensalidade>
         b.Property(x => x.Observacao).HasMaxLength(500);
         b.HasIndex(x => new { x.ContratoId, x.Competencia }).IsUnique();
         b.HasIndex(x => new { x.Status, x.Vencimento });
+        b.Property<uint>("xmin").IsRowVersion();
     }
 }
 
@@ -264,6 +271,7 @@ public class VistoriaConfiguration : IEntityTypeConfiguration<Vistoria>
         b.Property(x => x.ObservacoesGerais);
         b.Property(x => x.AcompanhanteLocatario).HasMaxLength(150);
         b.HasIndex(x => new { x.ContratoId, x.Tipo }).IsUnique();
+        b.Property<uint>("xmin").IsRowVersion();
 
         b.HasOne(x => x.Contrato).WithMany()
             .HasForeignKey(x => x.ContratoId).OnDelete(DeleteBehavior.Cascade);
@@ -316,6 +324,7 @@ public class CobrancaConfiguration : IEntityTypeConfiguration<Cobranca>
             .HasForeignKey(x => x.MensalidadeId).OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(x => new { x.MensalidadeId, x.Status });
+        b.Property<uint>("xmin").IsRowVersion();
     }
 }
 

@@ -333,7 +333,8 @@ public class ContratoService(
                 Percentual = Math.Round((novoValor / valorAnterior - 1m) * 100m, 2, MidpointRounding.AwayFromZero),
                 ValorAnterior = valorAnterior,
                 ValorNovo = novoValor,
-                AplicadoPorId = currentUser.Id
+                AplicadoPorId = currentUser.Id,
+                Renovacao = true
             });
         }
 
@@ -462,9 +463,10 @@ public class ContratoService(
     private async Task<string> ProximoNumeroAsync()
     {
         var ano = clock.Today.Year;
-        var prefixo = $"CT-{ano}-";
-        var totalNoAno = await db.Contratos.CountAsync(c => c.Numero.StartsWith(prefixo));
-        return $"{prefixo}{totalNoAno + 1:D4}";
+        var next = await db.Database
+            .SqlQueryRaw<long>("SELECT nextval('contrato_numero_seq') AS \"Value\"")
+            .SingleAsync();
+        return $"CT-{ano}-{next:D4}";
     }
 
     /// <summary>
