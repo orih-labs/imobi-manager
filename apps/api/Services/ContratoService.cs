@@ -462,8 +462,9 @@ public class ContratoService(
     private async Task<string> ProximoNumeroAsync()
     {
         var ano = clock.Today.Year;
-        var totalNoAno = await db.Contratos.CountAsync(c => c.CriadoEm.Year == ano);
-        return $"CT-{ano}-{totalNoAno + 1:D4}";
+        var prefixo = $"CT-{ano}-";
+        var totalNoAno = await db.Contratos.CountAsync(c => c.Numero.StartsWith(prefixo));
+        return $"{prefixo}{totalNoAno + 1:D4}";
     }
 
     /// <summary>

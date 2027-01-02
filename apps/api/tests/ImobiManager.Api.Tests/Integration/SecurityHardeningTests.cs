@@ -1,4 +1,5 @@
 using System.Net;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
