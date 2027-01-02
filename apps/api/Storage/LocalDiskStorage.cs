@@ -62,11 +62,19 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
         return Task.CompletedTask;
     }
 
-    public Task<bool> HealthCheckAsync() => Task.FromResult(Directory.Exists(_root) || CreateRoot());
-
-    private bool CreateRoot()
+    public Task<bool> HealthCheckAsync()
     {
-        try { Directory.CreateDirectory(_root); return true; }
-        catch { return false; }
+        try
+        {
+            if (!Directory.Exists(_root))
+                Directory.CreateDirectory(_root);
+            var probe = Path.Combine(_root, $".health-{Guid.NewGuid():N}");
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            return Task.FromResult(true);
+        }
+        catch
+        {
+            return Task.FromResult(false);
+        }
     }
 }

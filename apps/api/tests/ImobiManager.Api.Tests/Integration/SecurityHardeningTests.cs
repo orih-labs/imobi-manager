@@ -82,18 +82,19 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
         var service = new NotificacaoService(db, Options.Create(new SmtpOptions()),
             NullLogger<NotificacaoService>.Instance, new BusinessClock(TimeProvider.System));
         var mensalidadeId = await db.Mensalidades.Select(m => m.Id).FirstAsync();
+        var pessoaId = await db.Pessoas.Select(p => p.Id).FirstAsync();
         var date = new DateOnly(2099, 1, 2);
 
-        var claim = await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date);
+        var claim = await service.TryClaimAsync(mensalidadeId, pessoaId, NotificationType.Vencimento, date);
         Assert.NotNull(claim);
-        Assert.Null(await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date));
+        Assert.Null(await service.TryClaimAsync(mensalidadeId, pessoaId, NotificationType.Vencimento, date));
 
         Assert.True(await service.ReleaseClaimAsync(claim!));
-        var retry = await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date);
+        var retry = await service.TryClaimAsync(mensalidadeId, pessoaId, NotificationType.Vencimento, date);
         Assert.NotNull(retry);
         Assert.True(await service.ReleaseClaimAsync(retry!));
 
-        var missing = new NotificationLog { Id = int.MaxValue, MensalidadeId = mensalidadeId, Type = NotificationType.Vencimento, Date = date };
+        var missing = new NotificationLog { Id = int.MaxValue, MensalidadeId = mensalidadeId, PessoaId = pessoaId, Type = NotificationType.Vencimento, Date = date };
         Assert.False(await service.ReleaseClaimAsync(missing));
     }
 

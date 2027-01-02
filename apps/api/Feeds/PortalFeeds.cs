@@ -111,9 +111,18 @@ internal static class VrsyncXml
         return base_.Length > 90 ? base_[..90] : base_;
     }
 
-    private static string AnuncioTexto(Imovel i)
-        => (!string.IsNullOrWhiteSpace(i.AnuncioDescricao) ? i.AnuncioDescricao : i.Descricao)?.Trim()
-           ?? $"Imóvel para locação em {i.Bairro}, {i.Cidade}/{i.Uf}.";
+    internal static string AnuncioTexto(Imovel i)
+    {
+        var texto = (!string.IsNullOrWhiteSpace(i.AnuncioDescricao) ? i.AnuncioDescricao : i.Descricao)?.Trim();
+        if (!string.IsNullOrEmpty(texto)) return texto;
+        var finalidade = i.Finalidade switch
+        {
+            FinalidadeImovel.Venda => "venda",
+            FinalidadeImovel.Ambas => "locação ou venda",
+            _ => "locação",
+        };
+        return $"Imóvel para {finalidade} em {i.Bairro}, {i.Cidade}/{i.Uf}.";
+    }
 
     private static string TipoVrsync(TipoImovel tipo) => tipo switch
     {
