@@ -1,6 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using ImobiManager.Api.Boletos;
 using ImobiManager.Api.Common;
+using ImobiManager.Api.Data;
+using ImobiManager.Api.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -100,5 +105,85 @@ public class CobrancaCancellationTests : IClassFixture<ApiFixture>
             ApiFixture.Json(new { dataEfetiva = Iso(hoje), motivo = "Contrato encerrado em teste" }));
         Assert.Equal(HttpStatusCode.OK, encerrar.StatusCode);
         await AssertStatus(marcoId, "cancelada");
+    }
+
+    [Theory]
+    [InlineData(true)]  // newer charge B finishes before older charge A
+    [InlineData(false)] // older charge A finishes before newer charge B
+    public async Task ConcurrentReemission_KeepsNewestChargeEmitidaAndSavesBothPayloads(bool newerFinishesFirst)
+    {
+        await _api.TokenAdminAsync(); // ensures test DB is migrated and seeded
+
+        using var setupScope = _api.Services.CreateScope();
+        var setupDb = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var mensalidadeId = await setupDb.Mensalidades.Select(m => m.Id).FirstAsync();
+        var userId = await setupDb.Usuarios.Select(u => u.Id).FirstAsync();
+
+        // Simulate two concurrent re-emissions inserting charges A (older) and B (newer)
+        // before either finalizes.
+        using var scopeA = _api.Services.CreateScope();
+        using var scopeB = _api.Services.CreateScope();
+        var dbA = scopeA.ServiceProvider.GetRequiredService<AppDbContext>();
+        var dbB = scopeB.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var chargeA = new Cobranca
+        {
+            MensalidadeId = mensalidadeId,
+            Via = CobrancaVia.Pix,
+            Status = CobrancaStatus.Emitida,
+            Vencimento = new DateOnly(2027, 6, 10),
+            Valor = 1000m,
+            Provedor = "Simulado",
+            Simulada = true,
+            EmitidaPorId = userId,
+        };
+        dbA.Cobrancas.Add(chargeA);
+        await dbA.SaveChangesAsync();
+
+        var chargeB = new Cobranca
+        {
+            MensalidadeId = mensalidadeId,
+            Via = CobrancaVia.Pix,
+            Status = CobrancaStatus.Emitida,
+            Vencimento = new DateOnly(2027, 6, 10),
+            Valor = 1000m,
+            Provedor = "Simulado",
+            Simulada = true,
+            EmitidaPorId = userId,
+        };
+        dbB.Cobrancas.Add(chargeB);
+        await dbB.SaveChangesAsync();
+
+        try
+        {
+            if (newerFinishesFirst)
+            {
+                await CobrancaService.FinalizarEmissaoAsync(dbB, mensalidadeId, chargeB, null, "pix-B");
+                await CobrancaService.FinalizarEmissaoAsync(dbA, mensalidadeId, chargeA, null, "pix-A");
+            }
+            else
+            {
+                await CobrancaService.FinalizarEmissaoAsync(dbA, mensalidadeId, chargeA, null, "pix-A");
+                await CobrancaService.FinalizarEmissaoAsync(dbB, mensalidadeId, chargeB, null, "pix-B");
+            }
+
+            using var verifyScope = _api.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var persistedA = await verifyDb.Cobrancas.AsNoTracking().SingleAsync(c => c.Id == chargeA.Id);
+            var persistedB = await verifyDb.Cobrancas.AsNoTracking().SingleAsync(c => c.Id == chargeB.Id);
+
+            Assert.Equal(CobrancaStatus.Cancelada, persistedA.Status);
+            Assert.Equal(CobrancaStatus.Emitida, persistedB.Status);
+            Assert.Equal("pix-A", persistedA.PixCopiaECola);
+            Assert.Equal("pix-B", persistedB.PixCopiaECola);
+        }
+        finally
+        {
+            using var cleanupScope = _api.Services.CreateScope();
+            var cleanupDb = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await cleanupDb.Cobrancas
+                .Where(c => c.Id == chargeA.Id || c.Id == chargeB.Id)
+                .ExecuteDeleteAsync();
+        }
     }
 }

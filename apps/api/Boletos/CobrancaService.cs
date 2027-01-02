@@ -151,6 +151,14 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         // Cancel any still-Emitida prior charges atomically under the installment row lock (never
         // touches settled rows and avoids stale xmin tokens regardless of how many prior charges
         // exist), then reload the new charge so its payload is saved without overwriting Status.
+        await FinalizarEmissaoAsync(db, mensalidadeId, cobranca, linha, pix);
+        return cobranca;
+    }
+
+    internal static async Task FinalizarEmissaoAsync(
+        AppDbContext db, int mensalidadeId, Cobranca cobranca, string? linha, string? pix)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -167,7 +175,6 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             await db.SaveChangesAsync();
             await tx.CommitAsync();
         });
-        return cobranca;
     }
 
     public async Task<List<Cobranca>> ListarPorMensalidadeAsync(int mensalidadeId)
