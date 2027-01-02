@@ -155,10 +155,13 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
-            await db.Cobrancas
-                .Where(c => c.MensalidadeId == mensalidadeId && c.Id != cobranca.Id && c.Status == CobrancaStatus.Emitida)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CobrancaStatus.Cancelada));
             await db.Entry(cobranca).ReloadAsync();
+            if (cobranca.Status == CobrancaStatus.Emitida)
+            {
+                await db.Cobrancas
+                    .Where(c => c.MensalidadeId == mensalidadeId && c.Id < cobranca.Id && c.Status == CobrancaStatus.Emitida)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CobrancaStatus.Cancelada));
+            }
             cobranca.LinhaDigitavel = linha;
             cobranca.PixCopiaECola = pix;
             await db.SaveChangesAsync();
