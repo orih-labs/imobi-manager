@@ -217,7 +217,11 @@ export default function ContratoWizard() {
     if (valido) setStep(destino);
   };
 
-  const aguardandoImovel = Boolean(imovelSelecionado) && (imovelDetalhe.isFetching || imovelDetalhe.isError);
+  const aguardandoImovel = Boolean(imovelSelecionado) && (
+    imovelDetalhe.isFetching
+    || imovelDetalhe.isError
+    || imovelDetalhe.data?.id !== imovelSelecionado
+  );
   const proximo = () => {
     if (step === 0 && aguardandoImovel) return;
     return irPara(step + 1);

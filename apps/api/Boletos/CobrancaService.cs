@@ -85,19 +85,16 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
                 $"Provedor de cobrança '{opcoes.Provedor}' ainda não integrado — a ativação aguarda credenciais/configuração.");
 
         var simulada = !opcoes.Ativo || gateway is GatewaySimulado;
-        Mensalidade mensalidade;
-        List<Cobranca> anteriores;
-        Cobranca cobranca;
-        string pagadorNome;
-
         // Lock the installment row while checking status and inserting the new charge so a
         // concurrent settlement cannot slip in between the check and the insert. The lock is
         // released before calling the external gateway.
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        var strategy = db.Database.CreateExecutionStrategy();
+        var (anteriores, cobranca, pagadorNome) = await strategy.ExecuteAsync(async () =>
         {
+            await using var tx = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM mensalidades WHERE \"Id\" = {mensalidadeId} FOR UPDATE");
 
-            mensalidade = await db.Mensalidades
+            var mensalidade = await db.Mensalidades
                 .Include(m => m.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
                 .FirstOrDefaultAsync(m => m.Id == mensalidadeId)
                 ?? throw new NotFoundException("Mensalidade não encontrada.");
@@ -112,12 +109,12 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
                 valor += multa + juros;
             }
 
-            anteriores = await db.Cobrancas
+            var prev = await db.Cobrancas
                 .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
                 .ToListAsync();
 
-            pagadorNome = mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
-            cobranca = new Cobranca
+            var nome = mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
+            var nova = new Cobranca
             {
                 MensalidadeId = mensalidadeId,
                 Via = via,
@@ -134,10 +131,11 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
 
             // Persist before emitting so the gateway receives the real ID (distinct numbers per charge).
             // Prior open charges are only cancelled once the gateway call succeeds.
-            db.Cobrancas.Add(cobranca);
+            db.Cobrancas.Add(nova);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-        }
+            return (prev, nova, nome);
+        });
 
         string? linha;
         string? pix;
@@ -154,27 +152,25 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             throw;
         }
 
-        // Cancel prior open charges only after gateway succeeded.
-        foreach (var anterior in anteriores)
-            anterior.Status = CobrancaStatus.Cancelada;
-        cobranca.LinhaDigitavel = linha;
-        cobranca.PixCopiaECola = pix;
-        try
+        // Cancel prior open charges only after gateway succeeded. Loop to handle successive
+        // DbUpdateConcurrencyException reports (Npgsql may report one stale row per batch).
+        const int maxRetries = 5;
+        for (var attempt = 0; ; attempt++)
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            // A concurrent settlement or re-emission updated xmin on cobranca and/or a prior charge
-            // while the gateway ran. Reload every conflicting entry, preserve settled statuses,
-            // cancel only prior charges still Emitida, and persist the generated payment payload.
-            foreach (var entry in ex.Entries)
-                await entry.ReloadAsync();
             foreach (var anterior in anteriores.Where(a => a.Status == CobrancaStatus.Emitida))
                 anterior.Status = CobrancaStatus.Cancelada;
             cobranca.LinhaDigitavel = linha;
             cobranca.PixCopiaECola = pix;
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+                break;
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt < maxRetries - 1)
+            {
+                foreach (var entry in ex.Entries)
+                    await entry.ReloadAsync();
+            }
         }
         return cobranca;
     }
