@@ -120,7 +120,6 @@ jobs:
         run: dotnet test apps/api/ImobiManager.Api.slnx --configuration Release --no-build
 
       - name: Dependency vulnerability scan (report)
-        continue-on-error: true
         run: dotnet list apps/api/ImobiManager.Api.slnx package --vulnerable --include-transitive
 
   web:
