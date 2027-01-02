@@ -121,7 +121,7 @@ export default function ContratoDetail() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
-  if (!idValido || isError) {
+  if (!idValido || (isError && !contrato)) {
     return (
       <PageCard>
         <Typography color="error">Não foi possível carregar o contrato.</Typography>

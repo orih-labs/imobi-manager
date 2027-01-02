@@ -78,7 +78,7 @@ export default function ImovelDetail() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
-  if (!idValido || isError) {
+  if (!idValido || (isError && !imovel)) {
     return (
       <PageCard>
         <Typography color="error">Não foi possível carregar o imóvel.</Typography>

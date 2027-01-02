@@ -29,7 +29,7 @@ function Indicador({ titulo, valor, cor }: { titulo: string; valor: string | num
 export default function Dashboard() {
   const { data, isLoading, isError } = useQuery<DashboardData>({ queryKey: ['dashboard'], queryFn: DashboardApi.montar });
 
-  if (isError) {
+  if (isError && !data) {
     return <Card sx={{ minHeight: 300 }}><CardContent><Typography color="error">Não foi possível carregar o dashboard.</Typography></CardContent></Card>;
   }
   if (!data) {

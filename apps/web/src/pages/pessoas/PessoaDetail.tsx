@@ -185,7 +185,7 @@ export default function PessoaDetail() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
-  if (!idValido || isError) {
+  if (!idValido || (isError && !pessoa)) {
     return (
       <PageCard>
         <Typography color="error">Não foi possível carregar a pessoa.</Typography>
