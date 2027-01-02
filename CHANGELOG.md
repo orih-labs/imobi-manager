@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/orih-labs/imobi-manager/compare/imobi-manager-v0.3.1...imobi-manager-v0.3.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **api:** add concurrency controls, sequences, and startup advisory lock ([#145](https://github.com/orih-labs/imobi-manager/issues/145)) ([0d71bbe](https://github.com/orih-labs/imobi-manager/commit/0d71bbe7d2b1a18b2f8df0c16db8c84994c3c2f8))
+* **api:** use America/Sao_Paulo business clock and Hangfire time zone ([#143](https://github.com/orih-labs/imobi-manager/issues/143)) ([0dcb19e](https://github.com/orih-labs/imobi-manager/commit/0dcb19ec620c8efe0c65f935d51df6041c083a11))
+
 ## [0.3.1](https://github.com/orih-labs/imobi-manager/compare/imobi-manager-v0.3.0...imobi-manager-v0.3.1) (2026-12-28)
 
 
