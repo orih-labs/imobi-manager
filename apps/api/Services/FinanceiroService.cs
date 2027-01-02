@@ -170,7 +170,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MensalidadeStatus.Atrasado));
     }
 
-    private static MensalidadeDto ToDto(Mensalidade m)
+    private MensalidadeDto ToDto(Mensalidade m)
     {
         var c = m.Contrato!;
         var locatario = c.Partes
