@@ -44,10 +44,12 @@ public static class DbInitializer
 
         // Serialize concurrent replicas running migrations/seed/bootstrap on startup.
         const long initAdvisoryLockId = 7349218456123;
+        var previousTimeout = db.Database.GetCommandTimeout();
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
         await db.Database.OpenConnectionAsync();
         try
         {
-            await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_lock({initAdvisoryLockId})");
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock({initAdvisoryLockId})");
             try
             {
                 await db.Database.MigrateAsync();
@@ -59,11 +61,12 @@ public static class DbInitializer
             }
             finally
             {
-                await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_unlock({initAdvisoryLockId})");
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({initAdvisoryLockId})");
             }
         }
         finally
         {
+            db.Database.SetCommandTimeout(previousTimeout);
             await db.Database.CloseConnectionAsync();
         }
     }

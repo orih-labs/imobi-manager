@@ -33,7 +33,7 @@ public class VistoriaFotoConcurrencyTests : IClassFixture<ApiFixture>
             SELECT @numero, "ImovelId", "DataInicio", "DataFim", "DiaVencimento",
                 "ValorAluguel", "ValorCondominio", "ValorIptu", "TaxaAdministracaoPercentual",
                 "Garantia", "IndiceReajuste", "MultaRescisoriaAluguais", "ClausulasTexto",
-                "Status", now()
+                2, now()
             FROM contratos ORDER BY "Id" LIMIT 1
             RETURNING "Id"
             """, ("numero", "T-" + Guid.NewGuid().ToString("N")[..16])));

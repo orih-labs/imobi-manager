@@ -47,62 +47,6 @@ namespace ImobiManager.Api.Data.Migrations
                 name: "IX_contratos_ImovelId",
                 table: "contratos");
 
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "vistorias",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "usuarios",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "mensalidades",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "imoveis",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "documentos",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "contratos",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                table: "cobrancas",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
-
             migrationBuilder.CreateIndex(
                 name: "IX_reajustes_ContratoId_Competencia",
                 table: "reajustes",
@@ -146,34 +90,6 @@ namespace ImobiManager.Api.Data.Migrations
             migrationBuilder.DropIndex(
                 name: "IX_contratos_ImovelId",
                 table: "contratos");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "vistorias");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "usuarios");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "mensalidades");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "imoveis");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "documentos");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "contratos");
-
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                table: "cobrancas");
 
             migrationBuilder.CreateIndex(
                 name: "IX_reajustes_ContratoId",

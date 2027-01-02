@@ -52,7 +52,7 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             {
                 title = "O registro foi alterado por outro usuário. Recarregue e tente novamente.",
                 status = 409
-            }));
+            }), context.RequestAborted);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -63,7 +63,7 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             {
                 title = "Conflito de dados: já existe um registro com os mesmos valores únicos.",
                 status = 409
-            }));
+            }), context.RequestAborted);
         }
         catch (Exception ex)
         {
