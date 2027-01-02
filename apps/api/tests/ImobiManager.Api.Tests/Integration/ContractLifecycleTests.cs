@@ -28,7 +28,8 @@ public class ContractLifecycleTests : IClassFixture<ApiFixture>
         var diasNoMes = DateTime.DaysInMonth(dataFimAtual.Year, dataFimAtual.Month);
         var diasAntigos = dataFimAtual.Day;
         var diasNovos = diasNoMes - diasAntigos;
-        var esperado = Math.Round((2500m * diasAntigos + 3000m * diasNovos) / diasNoMes, 2, MidpointRounding.AwayFromZero);
+        var esperado = Math.Round(2500m * diasAntigos / diasNoMes, 2, MidpointRounding.AwayFromZero)
+            + Math.Round(3000m * diasNovos / diasNoMes, 2, MidpointRounding.AwayFromZero);
 
         var sameEnd = await client.PostAsync("/api/contratos/1/renovar",
             ApiFixture.Json(new { novaDataFim = dataFimAtual.ToString("yyyy-MM-dd"), novoValorAluguel = 3000m }));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -21,7 +22,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     public async Task InformeDeRendimentos_GeraPdfDoAnoCalendario()
     {
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
-        var ano = DateTime.UtcNow.Year;
+        var ano = new BusinessClock(TimeProvider.System).Today.Year;
 
         var resposta = await financeiro.GetAsync($"/api/informes?proprietarioId=1&ano={ano}");
 
@@ -37,7 +38,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     {
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
-        var futuro = await financeiro.GetAsync($"/api/informes?proprietarioId=1&ano={DateTime.UtcNow.Year + 1}");
+        var futuro = await financeiro.GetAsync($"/api/informes?proprietarioId=1&ano={new BusinessClock(TimeProvider.System).Today.Year + 1}");
         Assert.Equal(HttpStatusCode.BadRequest, futuro.StatusCode);
 
         var antigo = await financeiro.GetAsync("/api/informes?proprietarioId=1&ano=1999");
@@ -49,7 +50,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     {
         var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
 
-        var resposta = await corretora.GetAsync($"/api/informes?proprietarioId=1&ano={DateTime.UtcNow.Year}");
+        var resposta = await corretora.GetAsync($"/api/informes?proprietarioId=1&ano={new BusinessClock(TimeProvider.System).Today.Year}");
 
         Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
     }
