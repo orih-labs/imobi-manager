@@ -18,6 +18,20 @@ namespace ImobiManager.Api.Data.Migrations
                 defaultValue: false);
 
             migrationBuilder.Sql("""
+                -- Existing databases cannot distinguish historical renewals from periodic adjustments
+                -- by column alone; keep the earliest row per (ContratoId, Competencia) as periodic
+                -- (Renovacao = false) and mark subsequent same-month rows as Renovacao = true so every
+                -- audit row is preserved and the filtered unique index applies cleanly.
+                WITH ranked AS (
+                    SELECT "Id",
+                           ROW_NUMBER() OVER (PARTITION BY "ContratoId", "Competencia" ORDER BY "AplicadoEm", "Id") AS rn
+                    FROM reajustes
+                )
+                UPDATE reajustes r
+                SET "Renovacao" = true
+                FROM ranked
+                WHERE r."Id" = ranked."Id" AND ranked.rn > 1;
+
                 DO $$
                 DECLARE duplicados integer;
                 BEGIN
@@ -31,18 +45,6 @@ namespace ImobiManager.Api.Data.Migrations
                     ) d;
                     IF duplicados > 0 THEN
                         RAISE EXCEPTION 'Cannot create unique active-contract index: % property(ies) have multiple active contracts', duplicados;
-                    END IF;
-
-                    SELECT count(*) INTO duplicados
-                    FROM (
-                        SELECT 1
-                        FROM reajustes
-                        WHERE "Renovacao" = false
-                        GROUP BY "ContratoId", "Competencia"
-                        HAVING count(*) > 1
-                    ) d;
-                    IF duplicados > 0 THEN
-                        RAISE EXCEPTION 'Cannot create unique periodic reajuste competence index: % duplicate group(s)', duplicados;
                     END IF;
                 END $$;
                 """);
