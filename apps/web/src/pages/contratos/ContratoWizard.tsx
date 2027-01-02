@@ -144,7 +144,7 @@ export default function ContratoWizard() {
       if (!dirtyFields.valorIptu) setValue('valorIptu', imovel.valorIptu ?? 0);
       if (!dirtyFields.taxaAdministracaoPercentual) setValue('taxaAdministracaoPercentual', imovel.taxaAdministracaoPercentual ?? 10);
     }
-  }, [imovelSelecionado, imovelDetalhe.data, imovelDetalhe.isFetching, dirtyFields, setValue]);
+  }, [imovelSelecionado, imovelDetalhe.data, imovelDetalhe.isFetching, imovelDetalhe.isError, dirtyFields, setValue]);
 
   const totalMensal = (valores.valorAluguel ?? 0) + (valores.valorCondominio ?? 0) + (valores.valorIptu ?? 0);
 
