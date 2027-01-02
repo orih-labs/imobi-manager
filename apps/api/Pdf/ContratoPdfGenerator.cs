@@ -20,7 +20,7 @@ public class EmpresaOptions
 }
 
 /// <summary>RF-CONT-05: contrato de locação em PDF (QuestPDF).</summary>
-public class ContratoPdfGenerator(IOptions<EmpresaOptions> options)
+public class ContratoPdfGenerator(IOptions<EmpresaOptions> options, IBusinessClock clock)
 {
     static ContratoPdfGenerator() => PdfSetup.Inicializar();
 
@@ -93,7 +93,7 @@ public class ContratoPdfGenerator(IOptions<EmpresaOptions> options)
                     col.Item().PaddingTop(14).Text(
                         "E, por estarem justas e contratadas, as partes assinam o presente instrumento em 2 (duas) " +
                         $"vias de igual teor e forma, na cidade de {imovel.Cidade}/{imovel.Uf}, em " +
-                        $"{Formato.DataExtenso(DateOnly.FromDateTime(DateTime.UtcNow))}.");
+                        $"{Formato.DataExtenso(clock.Today)}.");
 
                     col.Item().PaddingTop(18).Row(row =>
                     {

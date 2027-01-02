@@ -79,7 +79,7 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
         using var scope = _api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var service = new NotificacaoService(db, Options.Create(new SmtpOptions()),
-            NullLogger<NotificacaoService>.Instance);
+            NullLogger<NotificacaoService>.Instance, new BusinessClock(TimeProvider.System));
         var mensalidadeId = await db.Mensalidades.Select(m => m.Id).FirstAsync();
         var date = new DateOnly(2099, 1, 2);
 

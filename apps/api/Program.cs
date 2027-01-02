@@ -250,6 +250,8 @@ builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("Api
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
 builder.Services.AddMemoryCache(o => o.SizeLimit = 1000);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IBusinessClock, BusinessClock>();
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<NotificacaoService>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
@@ -351,26 +353,30 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 // Demo seed only in Development/Testing (Production: migrations + initial admin bootstrap).
 await DbInitializer.InitializeAsync(app.Services, app.Environment);
 
-// Jobs diários: atrasadas às 06:00 e encerramento de expirados às 06:15.
+// Jobs diários: atrasadas às 06:00 e encerramento de expirados às 06:15 (horário de Brasília).
 if (!app.Environment.IsEnvironment("Testing"))
 {
+    var brtJobOptions = new RecurringJobOptions { TimeZone = BusinessClock.SaoPauloTimeZone };
     using (var scope = app.Services.CreateScope())
     {
         RecurringJob.AddOrUpdate<HangfireJobs>(
             "mensalidades-marcar-atrasadas",
             j => j.MarcarMensalidadesAtrasadasAsync(),
-            Cron.Daily(6, 0));
+            Cron.Daily(6, 0),
+            brtJobOptions);
 
         RecurringJob.AddOrUpdate<HangfireJobs>(
             "contratos-encerrar-expirados",
             j => j.EncerrarContratosExpiradosAsync(),
-            Cron.Daily(6, 15));
+            Cron.Daily(6, 15),
+            brtJobOptions);
 
         // B4 — lembretes de vencimento e avisos de atraso.
         RecurringJob.AddOrUpdate<HangfireJobs>(
             "notificacoes-vencimentos-atrasos",
             j => j.NotificarVencimentosEAtrasosAsync(),
-            Cron.Daily(8, 0));
+            Cron.Daily(8, 0),
+            brtJobOptions);
     }
 }
 

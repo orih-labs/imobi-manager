@@ -254,7 +254,7 @@ public static class DbInitializer
         // -------------------------------------------------------------- documentos aprovados (demonstração)
         // Locatária e fiador com checklist completo; o locatário "Pedro Henrique Lima"
         // fica sem documentos para demonstrar o bloqueio e o painel de pendências.
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, BusinessClock.SaoPauloTimeZone));
         foreach (var (pessoa, tipos) in new[]
         {
             (locatarioComDocs, new[] { DocumentoTipo.RG, DocumentoTipo.CPF, DocumentoTipo.ComprovanteResidencia, DocumentoTipo.ComprovanteRenda }),

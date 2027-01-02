@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
-public class PessoaService(AppDbContext db)
+public class PessoaService(AppDbContext db, IBusinessClock clock)
 {
     private IQueryable<Pessoa> BaseQuery => db.Pessoas.AsNoTracking();
 
@@ -43,7 +43,7 @@ public class PessoaService(AppDbContext db)
 
     public async Task<PessoaDto> ObterAsync(int id)
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var pessoa = await BaseQuery
             .Include(p => p.Documentos)
             .FirstOrDefaultAsync(p => p.Id == id)

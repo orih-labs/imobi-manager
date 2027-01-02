@@ -16,7 +16,8 @@ public class ContratoService(
     AppDbContext db,
     DocumentoService documentoService,
     ContratoPdfGenerator pdfGenerator,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IBusinessClock clock)
 {
     // ------------------------------------------------------------------ listagem
 
@@ -212,7 +213,7 @@ public class ContratoService(
         if (contrato.Status != ContratoStatus.Ativo)
             throw new ConflictException("O contrato não está ativo.");
 
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         if (dto.DataEfetiva < contrato.DataInicio)
             throw new ValidationException("A data efetiva não pode ser anterior ao início do contrato.");
         if (dto.DataEfetiva > hoje)
@@ -430,7 +431,7 @@ public class ContratoService(
     /// <summary>RF-FIN-05 (parte 2): encerra contratos com vigência esgotada.</summary>
     public async Task<int> EncerrarContratosExpiradosAsync()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var expirados = await db.Contratos
             .Include(c => c.Imovel)
             .Where(c => c.Status == ContratoStatus.Ativo && c.DataFim < hoje)
@@ -460,7 +461,7 @@ public class ContratoService(
 
     private async Task<string> ProximoNumeroAsync()
     {
-        var ano = DateTime.UtcNow.Year;
+        var ano = clock.Today.Year;
         var totalNoAno = await db.Contratos.CountAsync(c => c.CriadoEm.Year == ano);
         return $"CT-{ano}-{totalNoAno + 1:D4}";
     }

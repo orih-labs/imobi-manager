@@ -8,7 +8,7 @@ using QuestPDF.Infrastructure;
 namespace ImobiManager.Api.Pdf;
 
 /// <summary>B5 — Laudo de vistoria de entrada/saída em PDF.</summary>
-public class VistoriaPdfGenerator(IOptions<EmpresaOptions> options)
+public class VistoriaPdfGenerator(IOptions<EmpresaOptions> options, IBusinessClock clock)
 {
     static VistoriaPdfGenerator() => PdfSetup.Inicializar();
 
@@ -60,7 +60,7 @@ public class VistoriaPdfGenerator(IOptions<EmpresaOptions> options)
                         Campo("Locatário", locatario?.Nome ?? "—");
                         Campo("Contrato", $"{contrato.Numero} · vigência {contrato.DataInicio:dd/MM/yyyy} a {contrato.DataFim:dd/MM/yyyy}");
                         Campo("Situação", vistoria.Status == VistoriaStatus.Realizada
-                            ? $"Realizada em {vistoria.RealizadaEm?.ToLocalTime():dd/MM/yyyy HH:mm}"
+                            ? $"Realizada em {(vistoria.RealizadaEm.HasValue ? clock.ToBusinessTime(vistoria.RealizadaEm.Value).ToString("dd/MM/yyyy HH:mm") : string.Empty)}"
                             : "Agendada (pré-laudo)");
                         if (!string.IsNullOrWhiteSpace(vistoria.AcompanhanteLocatario))
                             Campo("Acompanhante", vistoria.AcompanhanteLocatario);
