@@ -10,7 +10,7 @@ using Npgsql;
 namespace ImobiManager.Api.Services;
 
 /// <summary>B5 — Vistorias de entrada/saída com laudo em PDF.</summary>
-public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfGenerator pdf, ICurrentUser currentUser)
+public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfGenerator pdf, ICurrentUser currentUser, IBusinessClock clock)
 {
     private const long TamanhoMaxFotoBytes = 8 * 1024 * 1024;
     private const int MaxFotosPorLote = 10;
@@ -90,7 +90,7 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
 
         if (vistoria.Status == VistoriaStatus.Realizada)
             throw new ConflictException("A vistoria já foi realizada.");
-        if (vistoria.Data > DateOnly.FromDateTime(DateTime.UtcNow))
+        if (vistoria.Data > clock.Today)
             throw new ConflictException("A vistoria não pode ser realizada antes da data agendada.");
 
         if (!string.IsNullOrWhiteSpace(dto.ObservacoesGerais))

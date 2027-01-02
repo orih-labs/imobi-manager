@@ -74,12 +74,12 @@ internal record PrestacaoMensalidade(
 /// B3 — Monthly statement to the owner: revenue for the period, administration fee,
 /// taxable income, third-party charges passed through and pending items (with late-payment charges).
 /// </summary>
-public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
+public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf, IBusinessClock clock)
 {
     public async Task<(byte[] Pdf, string NomeArquivo)> GerarAsync(int proprietarioId, DateOnly competenciaMes)
     {
         var competencia = new DateOnly(competenciaMes.Year, competenciaMes.Month, 1);
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
 
         var proprietario = await db.Pessoas.AsNoTracking().FirstOrDefaultAsync(p => p.Id == proprietarioId)
             ?? throw new NotFoundException("Proprietário não encontrado.");

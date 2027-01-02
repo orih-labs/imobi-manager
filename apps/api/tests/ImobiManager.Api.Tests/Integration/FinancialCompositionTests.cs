@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Globalization;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -61,7 +62,7 @@ public class FinancialCompositionTests : IClassFixture<ApiFixture>
         {
             "/api/mensalidades/2/recibo",
             $"/api/prestacao?competencia={competence:yyyy-MM-dd}&proprietarioId=1",
-            $"/api/informes?proprietarioId=1&ano={DateTime.UtcNow.Year}"
+            $"/api/informes?proprietarioId=1&ano={new BusinessClock(TimeProvider.System).Today.Year}"
         };
         foreach (var url in urls)
         {

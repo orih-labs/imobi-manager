@@ -58,11 +58,11 @@ public record InformeImovel(
 /// efetivamente pagas no ano, encargos de terceiros e taxa de administração.
 /// Documento informativo para o IR do beneficiário — não substitui o DIMOB.
 /// </summary>
-public class InformeService(AppDbContext db, InformePdfGenerator pdf)
+public class InformeService(AppDbContext db, InformePdfGenerator pdf, IBusinessClock clock)
 {
     public async Task<(byte[] Pdf, string NomeArquivo)> GerarAsync(int proprietarioId, int anoCalendario)
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         if (anoCalendario < 2000 || anoCalendario > hoje.Year)
             throw new ValidationException("Ano-calendário inválido para o informe de rendimentos.");
 

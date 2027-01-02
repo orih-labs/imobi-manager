@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ImobiManager.Api.Services;
 
-public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUser currentUser)
+public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUser currentUser, IBusinessClock clock)
 {
     private const long TamanhoMaxBytes = 15 * 1024 * 1024; // 15 MB
 
@@ -30,7 +30,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     /// <summary>Checklist completo da pessoa, por papel que ela exerce.</summary>
     public async Task<ChecklistDto> ChecklistAsync(int pessoaId)
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var pessoa = await db.Pessoas.AsNoTracking()
             .Include(p => p.Documentos)
             .FirstOrDefaultAsync(p => p.Id == pessoaId)
@@ -97,7 +97,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
         var pessoa = await db.Pessoas.FirstOrDefaultAsync(p => p.Id == pessoaId)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.DocumentKinds, TamanhoMaxBytes);
-        if (validade.HasValue && validade.Value < DateOnly.FromDateTime(DateTime.UtcNow))
+        if (validade.HasValue && validade.Value < clock.Today)
             throw new ValidationException("A validade do documento deve ser futura.");
 
         var contentType = FileSignature.ContentType(kind);
@@ -173,7 +173,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
         if (d.Status == DocumentoStatus.Aprovado)
             throw new ConflictException("Documento já aprovado. Envie um novo documento se necessário.");
         if (dto.Status == DocumentoStatus.Aprovado && d.Validade.HasValue &&
-            d.Validade.Value < DateOnly.FromDateTime(DateTime.UtcNow))
+            d.Validade.Value < clock.Today)
             throw new ValidationException("Documento vencido não pode ser aprovado. Solicite um novo envio.");
 
         d.Status = dto.Status;
@@ -215,7 +215,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     /// <summary>Pessoas locatárias/fiadoras com pendência documental (dashboard).</summary>
     public async Task<List<PendenciaDashboardDto>> PendenciasGeraisAsync()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var pessoas = await db.Pessoas.AsNoTracking()
             .Where(p => p.Ativo && (p.Papeis & (PapelPessoa.Locatario | PapelPessoa.Fiador)) != 0)
             .Select(p => new { p.Id, p.Nome, p.Papeis })

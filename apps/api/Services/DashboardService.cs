@@ -7,11 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace ImobiManager.Api.Services;
 
 /// <summary>Indicadores da tela inicial (RF-DASH-01..03).</summary>
-public class DashboardService(AppDbContext db, DocumentoService documentoService, LeadService leads)
+public class DashboardService(AppDbContext db, DocumentoService documentoService, LeadService leads, IBusinessClock clock)
 {
     public async Task<DashboardDto> MontarAsync()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var compAtual = new DateOnly(hoje.Year, hoje.Month, 1);
         var limiteVencimento = hoje.AddDays(30);
         var limiteExpiracao = hoje.AddDays(90);

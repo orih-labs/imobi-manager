@@ -1,4 +1,5 @@
 using System.Net;
+using ImobiManager.Api.Common;
 using System.Net.Http.Headers;
 using Xunit;
 
@@ -59,10 +60,11 @@ public class RbacEndpointsTests : IClassFixture<ApiFixture>
     public async Task BaixarFotoDeVistoria_FinanceiroGets403()
     {
         var admin = await _api.ClienteAdminAsync();
+        var hoje = new BusinessClock(TimeProvider.System).Today;
         var criacao = await admin.PostAsync("/api/contratos/1/vistorias", ApiFixture.Json(new
         {
             tipo = "entrada",
-            data = "2026-10-05",
+            data = hoje.ToString("yyyy-MM-dd"),
             itens = new[] { new { comodo = "Sala", descricao = "Pintura nova" } },
         }));
         Assert.Equal(HttpStatusCode.Created, criacao.StatusCode);

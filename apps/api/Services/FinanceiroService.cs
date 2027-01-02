@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ImobiManager.Api.Services;
 
 /// <summary>Cobrança mensal: listagem, baixa, estorno e recibo (RF-FIN-01..04).</summary>
-public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerator, ICurrentUser currentUser)
+public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerator, ICurrentUser currentUser, IBusinessClock clock)
 {
     private IQueryable<Mensalidade> BaseQuery => db.Mensalidades
         .AsNoTracking()
@@ -72,7 +72,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         if (m.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
             throw new ConflictException("A mensalidade já foi baixada ou está cancelada.");
 
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var dataPagamento = dto.DataPagamento ?? hoje;
         if (dataPagamento > hoje)
             throw new ValidationException("A data de pagamento não pode ser futura.");
@@ -109,7 +109,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         if (m.Status != MensalidadeStatus.Pago)
             throw new ConflictException("Apenas mensalidades pagas podem ser estornadas.");
 
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var rescisao = m.Contrato!.DataEncerramentoEfetiva;
         var competenciaRescisao = rescisao.HasValue
             ? new DateOnly(rescisao.Value.Year, rescisao.Value.Month, 1)
@@ -164,13 +164,13 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     /// <summary>RF-FIN-05 (parte 1): marca como atrasadas as pendentes vencidas (job diário).</summary>
     public async Task<int> MarcarAtrasadasAsync()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         return await db.Mensalidades
             .Where(m => m.Status == MensalidadeStatus.Pendente && m.Vencimento < hoje)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MensalidadeStatus.Atrasado));
     }
 
-    private static MensalidadeDto ToDto(Mensalidade m)
+    private MensalidadeDto ToDto(Mensalidade m)
     {
         var c = m.Contrato!;
         var locatario = c.Partes
@@ -183,7 +183,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         decimal? jurosMora = null;
         if (m.Status == MensalidadeStatus.Atrasado)
         {
-            var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+            var hoje = clock.Today;
             var (_, multa, juros) = Mora.Calcular(m.Vencimento, m.ValorTotal, hoje);
             diasAtraso = Mora.DiasAtraso(m.Vencimento, hoje);
             multaMora = multa;

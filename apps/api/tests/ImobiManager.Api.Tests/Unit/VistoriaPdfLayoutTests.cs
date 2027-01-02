@@ -1,4 +1,5 @@
 using System.Text;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Pdf;
 using Microsoft.Extensions.Options;
@@ -54,7 +55,7 @@ public class VistoriaPdfLayoutTests
                 StorageKey = $"k/{i}"
             });
 
-        var pdf = new VistoriaPdfGenerator(Options.Create(new EmpresaOptions())).Gerar(vistoria);
+        var pdf = new VistoriaPdfGenerator(Options.Create(new EmpresaOptions()), new BusinessClock(TimeProvider.System)).Gerar(vistoria);
 
         Assert.True(pdf.Length > 3000, $"PDF pequeno demais: {pdf.Length} bytes");
         Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));

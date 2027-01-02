@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using ImobiManager.Api.Common;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -28,13 +29,16 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
         },
     };
 
+    private static DateOnly Hoje => new BusinessClock(TimeProvider.System).Today;
+    private static DateOnly InicioSeed => new(Hoje.AddMonths(-2).Year, Hoje.AddMonths(-2).Month, 5);
+
     [Fact]
     public async Task VistoriaEntrada_ComItens_AgendaNoContrato()
     {
         var admin = await _api.ClienteAdminAsync();
 
         var resposta = await admin.PostAsync("/api/contratos/1/vistorias",
-            ApiFixture.Json(Vistoria("entrada", "2026-10-05")));
+            ApiFixture.Json(Vistoria("entrada", InicioSeed.ToString("yyyy-MM-dd"))));
 
         Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
         var vistoria = await ApiFixture.LerJsonAsync(resposta);
@@ -55,7 +59,7 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
         var duplicada = await admin.PostAsync("/api/contratos/1/vistorias", ApiFixture.Json(new
         {
             tipo = "entrada",
-            data = "2026-10-06",
+            data = InicioSeed.AddDays(1).ToString("yyyy-MM-dd"),
             itens = new[]
             {
                 new { comodo = "Sala", descricao = "ok" },
@@ -65,13 +69,13 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.BadRequest, duplicada.StatusCode);
 
         var antesInicio = await admin.PostAsync("/api/contratos/1/vistorias",
-            ApiFixture.Json(Vistoria("entrada", "2026-09-01")));
+            ApiFixture.Json(Vistoria("entrada", InicioSeed.AddDays(-10).ToString("yyyy-MM-dd"))));
         Assert.Equal(HttpStatusCode.BadRequest, antesInicio.StatusCode);
 
         var semItens = await admin.PostAsync("/api/contratos/1/vistorias", ApiFixture.Json(new
         {
             tipo = "entrada",
-            data = "2026-10-06",
+            data = InicioSeed.AddDays(1).ToString("yyyy-MM-dd"),
             itens = Array.Empty<object>(),
         }));
         Assert.Equal(HttpStatusCode.BadRequest, semItens.StatusCode);
@@ -84,7 +88,7 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
 
         // Vistoria de saída hoje.
         var criacao = await admin.PostAsync("/api/contratos/1/vistorias",
-            ApiFixture.Json(Vistoria("saida", DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"))));
+            ApiFixture.Json(Vistoria("saida", Hoje.ToString("yyyy-MM-dd"))));
         Assert.Equal(HttpStatusCode.Created, criacao.StatusCode);
         var vistoria = await ApiFixture.LerJsonAsync(criacao);
         var id = vistoria.GetProperty("id").GetInt32();

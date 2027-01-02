@@ -22,27 +22,37 @@ public class ContractLifecycleTests : IClassFixture<ApiFixture>
     {
         var client = await _api.ClienteAdminAsync();
 
+        var seed = await ApiFixture.GetJsonAsync(client, "/api/contratos/1");
+        var dataFimAtual = DateOnly.Parse(seed.GetProperty("dataFim").GetString()!);
+        var novaDataFim = dataFimAtual.AddYears(1);
+        var diasNoMes = DateTime.DaysInMonth(dataFimAtual.Year, dataFimAtual.Month);
+        var diasAntigos = dataFimAtual.Day;
+        var diasNovos = diasNoMes - diasAntigos;
+        var esperado = Math.Round(2500m * diasAntigos / diasNoMes, 2, MidpointRounding.AwayFromZero)
+            + Math.Round(3000m * diasNovos / diasNoMes, 2, MidpointRounding.AwayFromZero);
+
         var sameEnd = await client.PostAsync("/api/contratos/1/renovar",
-            ApiFixture.Json(new { novaDataFim = "2027-10-04", novoValorAluguel = 3000m }));
+            ApiFixture.Json(new { novaDataFim = dataFimAtual.ToString("yyyy-MM-dd"), novoValorAluguel = 3000m }));
         Assert.Equal(HttpStatusCode.BadRequest, sameEnd.StatusCode);
 
         var before = await ApiFixture.GetJsonAsync(client, "/api/mensalidades?contratoId=1&tamanho=100");
         var beforeCount = before.GetProperty("items").GetArrayLength();
 
         var resposta = await client.PostAsync("/api/contratos/1/renovar",
-            ApiFixture.Json(new { novaDataFim = "2028-10-04", novoValorAluguel = 3000m }));
+            ApiFixture.Json(new { novaDataFim = novaDataFim.ToString("yyyy-MM-dd"), novoValorAluguel = 3000m }));
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
 
         var contrato = await ApiFixture.LerJsonAsync(resposta);
-        Assert.Equal("2028-10-04", contrato.GetProperty("dataFim").GetString());
+        Assert.Equal(novaDataFim.ToString("yyyy-MM-dd"), contrato.GetProperty("dataFim").GetString());
         Assert.Equal(3000m, contrato.GetProperty("valorAluguel").GetDecimal());
 
         var after = await ApiFixture.GetJsonAsync(client, "/api/mensalidades?contratoId=1&tamanho=100");
         var items = after.GetProperty("items").EnumerateArray().ToList();
         Assert.True(items.Count > beforeCount);
 
-        var oct2027 = items.Single(m => m.GetProperty("competencia").GetString() == "2027-10-01");
-        Assert.Equal(2935.48m, oct2027.GetProperty("valorAluguel").GetDecimal()); // 4 days at 2500 + 27 days at 3000
+        var compTransicao = new DateOnly(dataFimAtual.Year, dataFimAtual.Month, 1).ToString("yyyy-MM-dd");
+        var mesTransicao = items.Single(m => m.GetProperty("competencia").GetString() == compTransicao);
+        Assert.Equal(esperado, mesTransicao.GetProperty("valorAluguel").GetDecimal());
     }
 
     [Fact]

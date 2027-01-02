@@ -27,11 +27,11 @@ public record NotificacaoEmail(string Destinatario, string Assunto, string Corpo
 /// B4 — Notificações de vencimento (3 dias) e atraso (com encargos moratórios),
 /// disparadas diariamente pelo Hangfire (08:00) ou manualmente pela equipe.
 /// </summary>
-public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILogger<NotificacaoService> logger)
+public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILogger<NotificacaoService> logger, IBusinessClock clock)
 {
     public async Task<(int Vencendo, int Atrasadas, int Enviadas, int FailedClaims)> DispararDiarioAsync()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoje = clock.Today;
         var limite = hoje.AddDays(3);
 
         var mensalidades = await db.Mensalidades.AsNoTracking()
