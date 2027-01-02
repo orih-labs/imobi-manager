@@ -76,7 +76,7 @@ export default function ContratoList() {
           </Stack>
         )}
         colunas={[
-          { title: 'Número', dataIndex: 'numero', render: (n, r) => <Link to={`/contratos/${r.id}`}>{n}</Link> },
+          { title: 'Número', dataIndex: 'numero', render: (n, r) => <Link to={`/contratos/${r.id}`} onClick={(e) => e.stopPropagation()}>{n}</Link> },
           { title: 'Status', dataIndex: 'status', render: (s: ContratoStatus) => <Chip size="small" label={CONTRATO_STATUS[s]} color={contratoStatusColor(s)} /> },
           { title: 'Imóvel', dataIndex: 'imovelEndereco' },
           { title: 'Locatário', dataIndex: 'locatarioNome' },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -35,6 +35,7 @@ export default function LeadList() {
   const [pagina, setPagina] = useState(1);
   const [detalhe, setDetalhe] = useState<Lead | null>(null);
   const [manualAberto, setManualAberto] = useState(false);
+  const detalheReqRef = useRef(0);
   const manualForm = useForm<LeadManualInput>({
     defaultValues: { nome: '', email: '', telefone: '', origem: 'manual', mensagem: '' },
   });
@@ -54,7 +55,15 @@ export default function LeadList() {
 
   const { data: corretores } = useQuery({ queryKey: ['corretores'], queryFn: LeadsApi.corretores });
 
-  const abrirDetalhe = async (id: number) => setDetalhe(await LeadsApi.obter(id));
+  const abrirDetalhe = async (id: number) => {
+    const reqId = ++detalheReqRef.current;
+    try {
+      const lead = await LeadsApi.obter(id);
+      if (reqId === detalheReqRef.current) setDetalhe(lead);
+    } catch (e) {
+      if (reqId === detalheReqRef.current) toast.error(apiError(e).title);
+    }
+  };
 
   const atualizar = useMutation({
     mutationFn: (v: { id: number; status: LeadStatus; corretorResponsavelId: number | null }) =>
@@ -264,8 +273,8 @@ export default function LeadList() {
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setManualAberto(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={() => manualForm.handleSubmit((v) => criarManual.mutate(v))()}>
+          <Button onClick={() => setManualAberto(false)} disabled={criarManual.isPending}>Cancelar</Button>
+          <Button variant="contained" disabled={criarManual.isPending} onClick={() => manualForm.handleSubmit((v) => criarManual.mutate(v))()}>
             Registrar
           </Button>
         </DialogActions>
@@ -282,7 +291,12 @@ function InteracaoInput({ onEnviar, carregando }: { onEnviar: (texto: string) =>
         placeholder="Registrar interação (ex.: ligou, agendou visita…)"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && texto.trim()) { onEnviar(texto.trim()); setTexto(''); } }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && texto.trim() && !carregando) {
+            onEnviar(texto.trim());
+            setTexto('');
+          }
+        }}
       />
       <Button
         variant="contained"

@@ -79,7 +79,7 @@ export default function Login() {
           </Stack>
 
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-            Acesso restrito. Credenciais iniciais definidas nas variáveis <code>Seed__*</code> do ambiente.
+            Acesso restrito a usuários autorizados.
           </Typography>
         </CardContent>
       </Card>

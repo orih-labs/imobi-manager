@@ -49,7 +49,7 @@ function AnaliseModal({ documento, onClose }: { documento: Documento | null; onC
   });
 
   return (
-    <Dialog open={!!documento} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={!!documento} onClose={() => { if (!analisar.isPending) onClose(); }} maxWidth="sm" fullWidth>
       <DialogTitle>Análise — {documento ? DOC_TIPO[documento.tipo] : ''}</DialogTitle>
       <DialogContent>
         {documento && (
@@ -78,7 +78,7 @@ function AnaliseModal({ documento, onClose }: { documento: Documento | null; onC
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose} disabled={analisar.isPending}>Cancelar</Button>
         <Button variant="contained" onClick={() => analisar.mutate()} disabled={analisar.isPending}>
           Registrar análise
         </Button>
@@ -144,7 +144,7 @@ function UploadModal({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose} disabled={enviar.isPending}>Cancelar</Button>
         <Button variant="contained" onClick={() => enviar.mutate()} disabled={!tipo || !arquivo || enviar.isPending}>
           Enviar
         </Button>
@@ -162,24 +162,36 @@ export default function PessoaDetail() {
   const [uploadTipo, setUploadTipo] = useState<DocumentoTipo | null>(null);
 
   const pessoaId = Number(id);
+  const idValido = Number.isFinite(pessoaId) && pessoaId > 0;
   // RBAC: checklist and document history are restricted to Admin/Corretor (RF-AUT-03).
   const podeAnalisar = hasRole('Admin', 'Corretor');
-  const { data: pessoa } = useQuery({ queryKey: ['pessoa', pessoaId], queryFn: () => PessoasApi.obter(pessoaId) });
+  const { data: pessoa, isError } = useQuery({
+    queryKey: ['pessoa', pessoaId],
+    queryFn: () => PessoasApi.obter(pessoaId),
+    enabled: idValido,
+  });
   const { data: checklist } = useQuery({
     queryKey: ['pessoa', pessoaId, 'checklist'],
     queryFn: () => PessoasApi.checklist(pessoaId),
-    enabled: podeAnalisar,
+    enabled: idValido && podeAnalisar,
   });
   const { data: documentos } = useQuery({
     queryKey: ['pessoa', pessoaId, 'documentos'],
     queryFn: () => PessoasApi.documentos(pessoaId),
-    enabled: podeAnalisar,
+    enabled: idValido && podeAnalisar,
   });
   const baixarDoc = useMutation({
     mutationFn: (docId: number) => DocumentosApi.baixar(docId),
     onError: (e) => toast.error(apiError(e).title),
   });
 
+  if (!idValido || (isError && !pessoa)) {
+    return (
+      <PageCard>
+        <Typography color="error">Não foi possível carregar a pessoa.</Typography>
+      </PageCard>
+    );
+  }
   if (!pessoa) return <PageCard><Typography>Carregando…</Typography></PageCard>;
 
   const abrirUpload = (tipo: DocumentoTipo | null) => {
@@ -234,7 +246,7 @@ export default function PessoaDetail() {
         </Box>
       </PageCard>
 
-      {checklist && (
+      {podeAnalisar && checklist && (
         <PageCard
           titulo="Análise cadastral — checklist"
           extra={<Typography variant="caption" color="text.secondary">RG ou CNH: um dos dois basta para identificação</Typography>}
@@ -268,15 +280,17 @@ export default function PessoaDetail() {
                 title: 'Pendente', dataIndex: 'pendente',
                 render: (p: boolean) => (p ? <Chip size="small" color="error" label="bloqueia contrato" /> : <Chip size="small" color="success" label="OK" />),
               },
-              {
-                title: 'Ações',
-                render: (_: unknown, r: ChecklistItem) => (
-                  <Stack direction="row" spacing={1}>
-                    <Button size="small" onClick={() => abrirUpload(r.tipo)}>enviar novo</Button>
-                    {r.documentoId && <Button size="small" onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</Button>}
-                  </Stack>
-                ),
-              },
+              ...(podeAnalisar
+                ? [{
+                    title: 'Ações',
+                    render: (_: unknown, r: ChecklistItem) => (
+                      <Stack direction="row" spacing={1}>
+                        <Button size="small" onClick={() => abrirUpload(r.tipo)}>enviar novo</Button>
+                        {r.documentoId && <Button size="small" onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</Button>}
+                      </Stack>
+                    ),
+                  }]
+                : []),
             ]}
           />
         </PageCard>
@@ -314,7 +328,7 @@ export default function PessoaDetail() {
         </PageCard>
       )}
 
-      <AnaliseModal documento={analise} onClose={() => setAnalise(null)} />
+      {analise && <AnaliseModal documento={analise} onClose={() => setAnalise(null)} />}
       {uploadAberto && (
         <UploadModal pessoaId={pessoaId} tipoInicial={uploadTipo} onClose={() => setUploadAberto(false)} />
       )}

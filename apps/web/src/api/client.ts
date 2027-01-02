@@ -10,9 +10,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+export async function normalizeBlobErrorData(data: unknown): Promise<unknown> {
+  if (data instanceof Blob && data.type.includes('json')) {
+    try {
+      return JSON.parse(await data.text());
+    } catch {
+      return data;
+    }
+  }
+  return data;
+}
+
 api.interceptors.response.use(
   (r) => r,
-  (error) => {
+  async (error) => {
+    if (error.response) {
+      error.response.data = await normalizeBlobErrorData(error.response.data);
+    }
     if (error.response?.status === 401) {
       // Ignore a 401 for a token that is no longer stored, or for a request sent without a token: a
       // superseded request (e.g. an older /auth/me or an unauthenticated call finishing after another

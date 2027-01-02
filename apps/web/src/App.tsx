@@ -50,7 +50,14 @@ export default function App() {
         <Route path="imoveis" element={<ImovelList />} />
         <Route path="imoveis/:id" element={<ImovelDetail />} />
         <Route path="contratos" element={<ContratoList />} />
-        <Route path="contratos/novo" element={<ContratoWizard />} />
+        <Route
+          path="contratos/novo"
+          element={
+            <RequireCorretagem>
+              <ContratoWizard />
+            </RequireCorretagem>
+          }
+        />
         <Route path="contratos/:id" element={<ContratoDetail />} />
         <Route path="financeiro" element={<FinanceiroList />} />
         <Route
