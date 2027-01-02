@@ -38,15 +38,21 @@ export default function ImovelDetail() {
   const toast = useToast();
   const qc = useQueryClient();
   const imovelId = Number(id);
-  const [arquivos, setArquivos] = useState<File[]>([]);
+  const idValido = Number.isFinite(imovelId) && imovelId > 0;
+  const [fila, setFila] = useState<{ imovelId: number; files: File[] }>({ imovelId, files: [] });
+  const arquivos = fila.imovelId === imovelId ? fila.files : [];
 
-  const { data: imovel } = useQuery({ queryKey: ['imovel', imovelId], queryFn: () => ImoveisApi.obter(imovelId) });
+  const { data: imovel, isError } = useQuery({
+    queryKey: ['imovel', imovelId],
+    queryFn: () => ImoveisApi.obter(imovelId),
+    enabled: idValido,
+  });
 
   const uploadFotos = useMutation({
     mutationFn: () => ImoveisApi.adicionarFotos(imovelId, arquivos),
     onSuccess: () => {
       toast.success('Fotos enviadas.');
-      setArquivos([]);
+      setFila({ imovelId, files: [] });
       qc.invalidateQueries({ queryKey: ['imovel', imovelId] });
     },
     onError: (e) => toast.error(apiError(e).title),
@@ -72,6 +78,13 @@ export default function ImovelDetail() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
+  if (!idValido || (isError && !imovel)) {
+    return (
+      <PageCard>
+        <Typography color="error">Não foi possível carregar o imóvel.</Typography>
+      </PageCard>
+    );
+  }
   if (!imovel) return <PageCard><Typography>Carregando…</Typography></PageCard>;
 
   const podeEditar = hasRole('Admin', 'Corretor');
@@ -119,9 +132,16 @@ export default function ImovelDetail() {
                   hidden
                   type="file"
                   accept="image/*"
-                  capture="environment"
                   multiple
-                  onChange={(e) => setArquivos((prev) => [...prev, ...Array.from(e.target.files ?? [])])}
+                  onChange={(e) => {
+                    const novos = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    if (novos.length === 0) return;
+                    setFila((prev) => ({
+                      imovelId,
+                      files: [...(prev.imovelId === imovelId ? prev.files : []), ...novos],
+                    }));
+                  }}
                 />
               </Button>
               {arquivos.length > 0 && (

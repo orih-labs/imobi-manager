@@ -43,9 +43,13 @@ export default function FinanceiroList() {
   const [informeProprietario, setInformeProprietario] = useState<number | undefined>();
   const [cobrancaResult, setCobrancaResult] = useState<CobrancaEmitida | null>(null);
 
+  const podeBaixar = hasRole('Admin', 'Financeiro');
+  const podePrestacao = hasRole('Admin', 'Financeiro');
+
   const { data: proprietarios } = useQuery({
     queryKey: ['pessoas', 'proprietarios-financeiro'],
     queryFn: () => PessoasApi.listar({ papel: 'proprietario', tamanho: 100 }),
+    enabled: podePrestacao,
   });
 
   const { data, isLoading } = useQuery({
@@ -107,8 +111,15 @@ export default function FinanceiroList() {
     onError: (e) => toast.error(apiError(e).title),
   });
 
-  const podeBaixar = hasRole('Admin', 'Financeiro');
-  const podePrestacao = hasRole('Admin', 'Financeiro');
+  const copiarTexto = (texto: string) => {
+    if (!navigator.clipboard?.writeText) {
+      toast.error('Não foi possível copiar.');
+      return;
+    }
+    navigator.clipboard.writeText(texto)
+      .then(() => toast.success('Copiado.'))
+      .catch(() => toast.error('Não foi possível copiar.'));
+  };
 
   return (
     <Stack spacing={2}>
@@ -251,16 +262,28 @@ export default function FinanceiroList() {
                   {podeBaixar && (m.status === 'pendente' || m.status === 'atrasado') && (
                     <>
                       <Button size="small" onClick={() => setBaixando(m)}>baixar</Button>
-                      <Button size="small" onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'boleto' })}>boleto</Button>
-                      <Button size="small" onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'pix' })}>PIX</Button>
+                      <Button
+                        size="small"
+                        disabled={emitirCobranca.isPending}
+                        onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'boleto' })}
+                      >
+                        boleto
+                      </Button>
+                      <Button
+                        size="small"
+                        disabled={emitirCobranca.isPending}
+                        onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'pix' })}
+                      >
+                        PIX
+                      </Button>
                     </>
                   )}
                   {podeBaixar && m.status === 'pago' && (
                     <>
                       <Confirmar titulo="Estornar esta baixa?" onConfirm={() => estornar.mutate(m.id)}>
-                        <Button size="small" color="error">estornar</Button>
+                        <Button size="small" color="error" disabled={estornar.isPending}>estornar</Button>
                       </Confirmar>
-                      <Button size="small" startIcon={<DownloadIcon />} onClick={() => recibo.mutate(m)}>recibo</Button>
+                      <Button size="small" startIcon={<DownloadIcon />} disabled={recibo.isPending} onClick={() => recibo.mutate(m)}>recibo</Button>
                     </>
                   )}
                 </Stack>
@@ -301,7 +324,7 @@ export default function FinanceiroList() {
                   <TextField value={cobrancaResult.linhaDigitavel} slotProps={{ htmlInput: { readOnly: true } }} sx={{ fontFamily: 'monospace' }} />
                   <Button
                     aria-label="Copiar linha digitável"
-                    onClick={() => navigator.clipboard?.writeText(cobrancaResult.linhaDigitavel ?? '')}
+                    onClick={() => copiarTexto(cobrancaResult.linhaDigitavel ?? '')}
                   >
                     <ContentCopyIcon />
                   </Button>
@@ -319,7 +342,7 @@ export default function FinanceiroList() {
                 />
                 <Button
                   startIcon={<ContentCopyIcon />}
-                  onClick={() => navigator.clipboard?.writeText(cobrancaResult.pixCopiaECola ?? '')}
+                  onClick={() => copiarTexto(cobrancaResult.pixCopiaECola ?? '')}
                   sx={{ alignSelf: 'flex-start' }}
                 >
                   Copiar PIX
@@ -386,8 +409,17 @@ function BaixaModal({
         Baixa — {mensalidade.contratoNumero} · {competencia(mensalidade.competencia)} · {brl(mensalidade.valorTotal)}
       </DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <CampoData control={control} name="dataPagamento" label="Data do pagamento" maxDate={dayjs()} />
+        <Stack id="baixa-form" component="form" spacing={2} sx={{ mt: 1 }} onSubmit={confirmar}>
+          <CampoData
+            control={control}
+            name="dataPagamento"
+            label="Data do pagamento"
+            maxDate={dayjs()}
+            rules={{
+              required: 'Obrigatório',
+              validate: (v) => (dayjs.isDayjs(v) && v.isValid() ? true : 'Data inválida'),
+            }}
+          />
           <CampoNumero control={control} name="valorPago" label="Valor pago" prefix="R$" min={0.01} />
           <CampoSelect
             control={control} name="formaPagamento" label="Forma"
@@ -400,8 +432,8 @@ function BaixaModal({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button variant="contained" onClick={confirmar} disabled={salvando}>
+        <Button onClick={onClose} disabled={salvando}>Cancelar</Button>
+        <Button type="submit" form="baixa-form" variant="contained" disabled={salvando}>
           {salvando ? 'Registrando…' : 'Registrar pagamento'}
         </Button>
       </DialogActions>

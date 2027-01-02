@@ -170,16 +170,18 @@ export default function UsuarioList() {
               rules={{ required: 'Obrigatório' }}
               options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
             />
-            <Controller
-              control={control}
-              name="ativo"
-              render={({ field }) => (
-                <FormControlLabel
-                  control={<Switch checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />}
-                  label="Ativo"
-                />
-              )}
-            />
+            {editando && (
+              <Controller
+                control={control}
+                name="ativo"
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={<Switch checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />}
+                    label="Ativo"
+                  />
+                )}
+              />
+            )}
             <Stack direction="row" spacing={1}>
               <Button type="submit" variant="contained" disabled={salvar.isPending}>
                 {salvar.isPending ? 'Salvando…' : 'Salvar'}

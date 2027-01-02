@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api } from './client.ts';
 import type {
   Checklist, Clausula, ClausulaInput, Contrato, ContratoInput, ContratoResumo,
   Dashboard, Documento, DocumentoStatus, DocumentoTipo, Foto, Imovel, ImovelInput,
@@ -9,12 +9,43 @@ import type {
 
 // ---------------------------------------------------------------- download de PDFs
 
-async function downloadBlob(path: string, filename: string) {
-  const res = await api.get(path, { responseType: 'blob' });
+const MIME_EXT: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+export function filenameFromResponse(disposition: string | undefined, contentType: string | undefined, fallback: string): string {
+  let name = fallback;
+  if (disposition) {
+    const utf8 = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+    const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+    const raw = utf8?.[1] ?? plain?.[1];
+    if (raw) {
+      try {
+        name = decodeURIComponent(raw.trim());
+      } catch {
+        name = raw.trim();
+      }
+    }
+  }
+  if (!/\.[a-z0-9]{2,5}$/i.test(name) && contentType) {
+    const ext = MIME_EXT[contentType.split(';')[0].trim().toLowerCase()];
+    if (ext) name += ext;
+  }
+  return name;
+}
+
+async function downloadBlob(path: string, fallbackFilename: string, params?: Record<string, unknown>) {
+  const res = await api.get(path, { params, responseType: 'blob' });
+  const disposition = res.headers['content-disposition'] as string | undefined;
+  const contentType = (res.data as Blob)?.type || (res.headers['content-type'] as string | undefined);
   const url = URL.createObjectURL(res.data);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = filenameFromResponse(disposition, contentType, fallbackFilename);
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -70,7 +101,8 @@ export const ImoveisApi = {
   },
   definirCapa: (id: number, fotoId: number) => api.put(`/imoveis/${id}/fotos/${fotoId}/capa`).then((r) => r.data),
   removerFoto: (id: number, fotoId: number) => api.delete(`/imoveis/${id}/fotos/${fotoId}`).then((r) => r.data),
-  foto: (fotoId: number) => api.get(`/imoveis/fotos/${fotoId}/arquivo`, { responseType: 'blob' }).then((r) => r.data),
+  foto: (fotoId: number, signal?: AbortSignal) =>
+    api.get(`/imoveis/fotos/${fotoId}/arquivo`, { responseType: 'blob', signal }).then((r) => r.data),
 };
 
 // ---------------------------------------------------------------- contratos
@@ -105,20 +137,12 @@ export const MensalidadesApi = {
 // ---------------------------------------------------------------- B1: informe de rendimentos
 
 export const InformesApi = {
-  gerar: async (proprietarioId: number, ano: number, nome: string) => {
-    const res = await api.get('/informes', {
-      params: { proprietarioId, ano },
-      responseType: 'blob',
-    });
-    const url = URL.createObjectURL(res.data);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `informe-rendimentos-${nome.replace(/\s+/g, '-').toLowerCase()}-${ano}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  },
+  gerar: (proprietarioId: number, ano: number, nome: string) =>
+    downloadBlob(
+      '/informes',
+      `informe-rendimentos-${nome.replace(/\s+/g, '-').toLowerCase()}-${ano}.pdf`,
+      { proprietarioId, ano },
+    ),
 };
 
 // ---------------------------------------------------------------- B2: cobranças
@@ -160,20 +184,12 @@ export const CobrancasApi = {
 // ---------------------------------------------------------------- B3: prestação de contas
 
 export const PrestacaoApi = {
-  gerar: async (competencia: string, proprietarioId: number, nome: string) => {
-    const res = await api.get('/prestacao', {
-      params: { competencia, proprietarioId },
-      responseType: 'blob',
-    });
-    const url = URL.createObjectURL(res.data);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `prestacao-${nome.replace(/\s+/g, '-').toLowerCase()}-${competencia.slice(0, 7)}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  },
+  gerar: (competencia: string, proprietarioId: number, nome: string) =>
+    downloadBlob(
+      '/prestacao',
+      `prestacao-${nome.replace(/\s+/g, '-').toLowerCase()}-${competencia.slice(0, 7)}.pdf`,
+      { competencia, proprietarioId },
+    ),
 };
 
 // ---------------------------------------------------------------- dashboard / cláusulas / usuários

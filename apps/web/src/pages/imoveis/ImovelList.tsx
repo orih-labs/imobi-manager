@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -29,9 +29,11 @@ const statusColor: Record<StatusImovel, 'success' | 'info' | 'warning' | 'defaul
   disponivel: 'success', locado: 'info', reservado: 'warning', inativo: 'default',
 };
 
-const vazio: ImovelInput = {
+type ImovelFormValues = Omit<ImovelInput, 'proprietarioId'> & { proprietarioId: number | '' };
+
+const vazio: ImovelFormValues = {
   tipoImovel: 'apartamento',
-  proprietarioId: 0,
+  proprietarioId: '',
   logradouro: '',
   numero: '',
   complemento: '',
@@ -71,7 +73,8 @@ export default function ImovelList() {
   const [pagina, setPagina] = useState(1);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [editando, setEditando] = useState<ImovelResumo | null>(null);
-  const { control, handleSubmit, reset } = useForm<ImovelInput>({ defaultValues: vazio });
+  const formReqRef = useRef(0);
+  const { control, handleSubmit, reset } = useForm<ImovelFormValues>({ defaultValues: vazio });
   const finalidade = useWatch({ control, name: 'finalidade' });
 
   const { data, isLoading } = useQuery({
@@ -93,8 +96,10 @@ export default function ImovelList() {
   });
 
   const salvar = useMutation({
-    mutationFn: (values: ImovelInput) =>
-      editando ? ImoveisApi.atualizar(editando.id, values) : ImoveisApi.criar(values),
+    mutationFn: (values: ImovelFormValues) => {
+      const payload: ImovelInput = { ...values, proprietarioId: Number(values.proprietarioId) };
+      return editando ? ImoveisApi.atualizar(editando.id, payload) : ImoveisApi.criar(payload);
+    },
     onSuccess: (data) => {
       toast.success('Imóvel salvo com sucesso.');
       qc.invalidateQueries({ queryKey: ['imoveis'] });
@@ -106,39 +111,46 @@ export default function ImovelList() {
   });
 
   const abrirForm = async (imovel: ImovelResumo | null) => {
+    const reqId = ++formReqRef.current;
     setEditando(imovel);
     if (imovel) {
-      const detalhe = await ImoveisApi.obter(imovel.id);
-      reset({
-        tipoImovel: detalhe.tipoImovel,
-        proprietarioId: detalhe.proprietario.id,
-        logradouro: detalhe.logradouro,
-        numero: detalhe.numero,
-        complemento: detalhe.complemento ?? '',
-        bairro: detalhe.bairro,
-        cidade: detalhe.cidade,
-        uf: detalhe.uf,
-        cep: detalhe.cep,
-        condominioNome: detalhe.condominioNome ?? '',
-        quartos: detalhe.quartos,
-        banheiros: detalhe.banheiros,
-        vagas: detalhe.vagas,
-        areaUtil: detalhe.areaUtil,
-        areaTotal: detalhe.areaTotal,
-        finalidade: detalhe.finalidade,
-        valorAluguel: detalhe.valorAluguel,
-        valorVenda: detalhe.valorVenda,
-        valorCondominio: detalhe.valorCondominio,
-        valorIptu: detalhe.valorIptu,
-        taxaAdministracaoPercentual: detalhe.taxaAdministracaoPercentual,
-        descricao: detalhe.descricao ?? '',
-        observacoesInternas: detalhe.observacoesInternas ?? '',
-        anuncioTitulo: detalhe.anuncioTitulo ?? '',
-        anuncioDescricao: detalhe.anuncioDescricao ?? '',
-        publicarZapVivaReal: detalhe.publicarZapVivaReal,
-        publicarOlx: detalhe.publicarOlx,
-        publicarSite: detalhe.publicarSite,
-      });
+      try {
+        const detalhe = await ImoveisApi.obter(imovel.id);
+        if (reqId !== formReqRef.current) return;
+        reset({
+          tipoImovel: detalhe.tipoImovel,
+          proprietarioId: detalhe.proprietario.id,
+          logradouro: detalhe.logradouro,
+          numero: detalhe.numero,
+          complemento: detalhe.complemento ?? '',
+          bairro: detalhe.bairro,
+          cidade: detalhe.cidade,
+          uf: detalhe.uf,
+          cep: detalhe.cep,
+          condominioNome: detalhe.condominioNome ?? '',
+          quartos: detalhe.quartos,
+          banheiros: detalhe.banheiros,
+          vagas: detalhe.vagas,
+          areaUtil: detalhe.areaUtil,
+          areaTotal: detalhe.areaTotal,
+          finalidade: detalhe.finalidade,
+          valorAluguel: detalhe.valorAluguel,
+          valorVenda: detalhe.valorVenda,
+          valorCondominio: detalhe.valorCondominio,
+          valorIptu: detalhe.valorIptu,
+          taxaAdministracaoPercentual: detalhe.taxaAdministracaoPercentual,
+          descricao: detalhe.descricao ?? '',
+          observacoesInternas: detalhe.observacoesInternas ?? '',
+          anuncioTitulo: detalhe.anuncioTitulo ?? '',
+          anuncioDescricao: detalhe.anuncioDescricao ?? '',
+          publicarZapVivaReal: detalhe.publicarZapVivaReal,
+          publicarOlx: detalhe.publicarOlx,
+          publicarSite: detalhe.publicarSite,
+        });
+      } catch (e) {
+        if (reqId === formReqRef.current) toast.error(apiError(e).title);
+        return;
+      }
     } else {
       reset(vazio);
     }
@@ -211,7 +223,7 @@ export default function ImovelList() {
           </Stack>
         )}
         colunas={[
-          { title: 'Código', dataIndex: 'codigo', render: (c, r) => <Link to={`/imoveis/${r.id}`}>{c}</Link> },
+          { title: 'Código', dataIndex: 'codigo', render: (c, r) => <Link to={`/imoveis/${r.id}`} onClick={(e) => e.stopPropagation()}>{c}</Link> },
           { title: 'Tipo', dataIndex: 'tipoImovel', render: (t: TipoImovel) => TIPO_IMOVEL[t] },
           { title: 'Endereço', dataIndex: 'endereco' },
           { title: 'Bairro', dataIndex: 'bairro' },
@@ -268,7 +280,7 @@ export default function ImovelList() {
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 2 }}>
               <CampoTexto control={control} name="numero" label="Número" rules={{ required: 'Obrigatório' }} />
               <CampoTexto control={control} name="complemento" label="Complemento" />
-              <CampoTexto control={control} name="cep" label="CEP" />
+              <CampoTexto control={control} name="cep" label="CEP" rules={{ required: 'Obrigatório' }} />
             </Box>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 2fr 1fr' }, gap: 2 }}>
               <CampoTexto control={control} name="bairro" label="Bairro" rules={{ required: 'Obrigatório' }} />

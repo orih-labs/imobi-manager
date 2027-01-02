@@ -28,6 +28,7 @@ import PersonIcon from '@mui/icons-material/PersonOutlineOutlined';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ROLE_LABEL } from '../utils/format';
+import { isRouteActive } from './routeMatch';
 
 const LARGURA_MENU = 240;
 
@@ -74,7 +75,7 @@ export default function AppLayout() {
       {menus.map((item) => (
         <ListItemButton
           key={item.key}
-          selected={location.pathname === item.key}
+          selected={isRouteActive(location.pathname, item.key)}
           onClick={() => irPara(item.key)}
           sx={{
             borderRadius: 2,

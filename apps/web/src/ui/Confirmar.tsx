@@ -23,7 +23,7 @@ export default function Confirmar({ titulo, descricao, confirmarTexto = 'Confirm
           setAberto(true);
         },
       })}
-      <Dialog open={aberto} onClose={() => setAberto(false)} maxWidth="xs">
+      <Dialog open={aberto} onClose={() => setAberto(false)} onClick={(e) => e.stopPropagation()} maxWidth="xs">
         <DialogTitle>{titulo}</DialogTitle>
         {descricao && (
           <DialogContent>

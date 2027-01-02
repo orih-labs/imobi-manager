@@ -52,9 +52,17 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'itens' });
 
+  const podeGerir = hasRole('Admin', 'Corretor');
+
   const { data: vistorias } = useQuery({
     queryKey: ['vistorias', contratoId],
     queryFn: () => VistoriasApi.listar(contratoId),
+    enabled: podeGerir,
+  });
+
+  const baixarLaudo = useMutation({
+    mutationFn: (v: Vistoria) => VistoriasApi.laudo(v),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const criar = useMutation({
@@ -86,15 +94,17 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
   const enviarFotos = useMutation({
     mutationFn: (v: { vistoriaId: number; arquivos: File[] }) =>
       VistoriasApi.adicionarFotos(v.vistoriaId, v.arquivos),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       toast.success('Fotos anexadas ao laudo.');
-      setArquivosPendentes({});
+      setArquivosPendentes((prev) => {
+        const next = { ...prev };
+        delete next[vars.vistoriaId];
+        return next;
+      });
       qc.invalidateQueries({ queryKey: ['vistorias', contratoId] });
     },
     onError: (e) => toast.error(apiError(e).title),
   });
-
-  const podeGerir = hasRole('Admin', 'Corretor');
 
   const abrirModal = () => {
     reset({
@@ -159,7 +169,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
                 title: 'Ações',
                 render: (_: unknown, v: Vistoria) => (
                   <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
-                    <Button size="small" onClick={() => VistoriasApi.laudo(v)}>laudo PDF</Button>
+                    <Button size="small" disabled={baixarLaudo.isPending} onClick={() => baixarLaudo.mutate(v)}>laudo PDF</Button>
                     {v.status === 'agendada' && (
                       <Confirmar titulo="Marcar como realizada?" onConfirm={() => realizar.mutate(v)}>
                         <Button size="small">realizada</Button>
@@ -171,26 +181,29 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
                         hidden
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         multiple
                         onChange={(e) => {
                           const novos = Array.from(e.target.files ?? []);
+                          e.target.value = '';
+                          if (novos.length === 0) return;
                           setArquivosPendentes((prev) => ({ ...prev, [v.id]: [...(prev[v.id] ?? []), ...novos] }));
                         }}
                       />
                     </Button>
                     {(arquivosPendentes[v.id]?.length ?? 0) > 0 && (
-                      <Button size="small" variant="contained" onClick={() => enviarFotos.mutate({ vistoriaId: v.id, arquivos: arquivosPendentes[v.id] })}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        disabled={enviarFotos.isPending}
+                        onClick={() => enviarFotos.mutate({ vistoriaId: v.id, arquivos: arquivosPendentes[v.id] })}
+                      >
                         enviar {arquivosPendentes[v.id].length}
                       </Button>
                     )}
                   </Stack>
                 ),
               }]
-            : [{
-                title: 'Laudo PDF',
-                render: (_: unknown, v: Vistoria) => <Button size="small" onClick={() => VistoriasApi.laudo(v)}>laudo PDF</Button>,
-              }]),
+            : []),
         ]}
       />
 

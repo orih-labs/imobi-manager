@@ -13,6 +13,11 @@ type TypographyExtra = {
   display?: string | Record<string, string>;
 };
 
+function mergeSx(base: SxProps<Theme>, extra?: SxProps<Theme>): SxProps<Theme> {
+  if (!extra) return base;
+  return (Array.isArray(extra) ? [base, ...extra] : [base, extra]) as SxProps<Theme>;
+}
+
 /** MUI 9 removeu atalhos de sistema do Stack; mantemos a API ergonômica via sx. */
 export function Stack({
   alignItems, justifyContent, flexWrap, sx, ...rest
@@ -20,12 +25,7 @@ export function Stack({
   return (
     <MuiStack
       {...rest}
-      sx={{
-        alignItems,
-        justifyContent,
-        flexWrap,
-        ...(sx as object),
-      }}
+      sx={mergeSx({ alignItems, justifyContent, flexWrap }, sx)}
     />
   );
 }
@@ -37,11 +37,7 @@ export function Typography({
   return (
     <MuiTypography
       {...rest}
-      sx={{
-        fontWeight,
-        display,
-        ...(sx as object),
-      }}
+      sx={mergeSx({ fontWeight, display }, sx)}
     />
   );
 }
