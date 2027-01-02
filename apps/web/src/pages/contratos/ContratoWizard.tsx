@@ -65,7 +65,7 @@ export default function ContratoWizard() {
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
 
-  const { control, handleSubmit, trigger, setValue } = useForm<WizardValues>({
+  const { control, handleSubmit, trigger, setValue, formState: { dirtyFields } } = useForm<WizardValues>({
     defaultValues: {
       imovelId: null,
       dataInicio: null,
@@ -134,16 +134,17 @@ export default function ContratoWizard() {
       ultimoImovelRef.current = null;
       return;
     }
+    if (imovelDetalhe.isFetching) return;
     if (ultimoImovelRef.current === imovelSelecionado) return;
     const imovel = imovelDetalhe.data?.id === imovelSelecionado ? imovelDetalhe.data : undefined;
     if (imovel) {
       ultimoImovelRef.current = imovelSelecionado;
-      setValue('valorAluguel', imovel.valorAluguel ?? 0);
-      setValue('valorCondominio', imovel.valorCondominio ?? 0);
-      setValue('valorIptu', imovel.valorIptu ?? 0);
-      setValue('taxaAdministracaoPercentual', imovel.taxaAdministracaoPercentual ?? 10);
+      if (!dirtyFields.valorAluguel) setValue('valorAluguel', imovel.valorAluguel ?? 0);
+      if (!dirtyFields.valorCondominio) setValue('valorCondominio', imovel.valorCondominio ?? 0);
+      if (!dirtyFields.valorIptu) setValue('valorIptu', imovel.valorIptu ?? 0);
+      if (!dirtyFields.taxaAdministracaoPercentual) setValue('taxaAdministracaoPercentual', imovel.taxaAdministracaoPercentual ?? 10);
     }
-  }, [imovelSelecionado, imovelDetalhe.data, setValue]);
+  }, [imovelSelecionado, imovelDetalhe.data, imovelDetalhe.isFetching, dirtyFields, setValue]);
 
   const totalMensal = (valores.valorAluguel ?? 0) + (valores.valorCondominio ?? 0) + (valores.valorIptu ?? 0);
 
@@ -216,8 +217,11 @@ export default function ContratoWizard() {
     if (valido) setStep(destino);
   };
 
-  const proximo = () => irPara(step + 1);
-
+  const aguardandoImovel = Boolean(imovelSelecionado) && (imovelDetalhe.isFetching || imovelDetalhe.isError);
+  const proximo = () => {
+    if (step === 0 && aguardandoImovel) return;
+    return irPara(step + 1);
+  };
   const imovelInfo = imovelDetalhe.data;
 
   return (
@@ -265,6 +269,14 @@ export default function ContratoWizard() {
                 control={control} name="imovelId" label="Imóvel (disponíveis para locação)"
                 options={opcoesImovel} placeholder="Selecione o imóvel" rules={{ required: 'Selecione o imóvel' }}
               />
+              {imovelDetalhe.isError && (
+                <Alert
+                  severity="error"
+                  action={<Button color="inherit" size="small" onClick={() => void imovelDetalhe.refetch()}>Tentar novamente</Button>}
+                >
+                  Não foi possível carregar os dados do imóvel selecionado.
+                </Alert>
+              )}
               {imovelInfo && (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
                   <Box><Typography variant="caption" color="text.secondary">Tipo</Typography><Typography variant="body2">{TIPO_IMOVEL[imovelInfo.tipoImovel]}</Typography></Box>
@@ -405,7 +417,11 @@ export default function ContratoWizard() {
           <Divider sx={{ my: 3 }} />
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             {step > 0 && <Button onClick={() => setStep(step - 1)}>Voltar</Button>}
-            {step < 4 && <Button variant="contained" onClick={proximo}>Avançar</Button>}
+            {step < 4 && (
+              <Button variant="contained" onClick={proximo} disabled={step === 0 && aguardandoImovel}>
+                Avançar
+              </Button>
+            )}
             {step === 4 && (
               <Button type="submit" variant="contained" disabled={criando}>
                 {criando ? 'Gerando…' : 'Gerar contrato e mensalidades'}
