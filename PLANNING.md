@@ -51,7 +51,7 @@ Use only the fields below. Keep built-in fields where they exist; do not add dup
 | `Blocked`     | Cannot progress without a decision, dependency, access or input      | Comment on the issue stating the blocker and who owns it         | Blocker is removed; return to `In Progress`         |
 | `Done`        | Issue is closed because the change is merged and verified            | Built-in workflow on issue close; also on PR merge               | Terminal; reopened issues return to `Todo`          |
 
-Do not move an issue to `Done` manually while its PR is still open. The built-in project workflows must close the loop: **auto-add issues/PRs from the repository**, **item closed → Done**, **PR merged → Done**, **item reopened → Todo**. Verify these workflows in the project settings when onboarding a repository.
+Do not move an issue to `Done` manually while its PR is still open. The built-in project workflows must close the loop: **auto-add issues/PRs from the repository**, **item closed → Done**, **PR merged → Done**, **item reopened → Todo**. Verify these workflows in the project settings when onboarding a repository. Because `item closed → Done` also triggers for issues closed without merging (for example, *not planned* or *duplicate*), remove those items from the project or clear their `Status` so `Done` only represents merged and verified work.
 
 ### Priority
 
@@ -64,7 +64,7 @@ Do not move an issue to `Done` manually while its PR is still open. The built-in
 
 Bug reports use `S1`–`S4` criticality: map `S1 → P0`, `S2 → P1`, `S3 → P2`, `S4 → P3`.
 
-**Precedence:** a committed milestone wins over the `S1`–`S4` mapping. An issue assigned to the current milestone is `P1` even when its criticality maps lower (`S3`/`S4`); keep the milestone commitment and note the disagreement in a comment rather than lowering the priority. The opposite also holds: removing the milestone makes the criticality mapping apply again.
+**Precedence:** a committed milestone elevates lower-priority issues but never downgrades `P0`. An issue assigned to the current milestone is **at least `P1`** even when its criticality maps lower (`S3`/`S4`); keep the milestone commitment and note the disagreement in a comment rather than lowering the priority. Removing the milestone restores the criticality mapping.
 
 ### Size
 
@@ -235,7 +235,7 @@ The project should provide these views; configure them in the project UI if the 
 | `Backlog`  | Table    | `is:issue status:Todo`, sorted by `Priority` then `Size`                                  |
 | `Delivery` | Table    | All items, sorted by `Target date`; show `Milestone` and `Status`                         |
 
-Required built-in workflows: auto-add issues and pull requests from `orih-labs/imobi-manager`; item closed → `Done`; pull request merged → `Done`; item reopened → `Todo`. Do not add an Actions workflow for a job a built-in workflow already does; only add automation for cross-repo or org-wide rules, and keep it idempotent and rate-limit friendly.
+Required built-in workflows: auto-add issues and pull requests from `orih-labs/imobi-manager` (filter out Renovate's `Dependency Dashboard`, e.g., excluding `-label:renovate` or that title, or remove it from the project when added so Section 5 stays intact); item closed → `Done` (manually remove *not planned* / *duplicate* closures so `Done` only tracks merged and verified work); pull request merged → `Done`; item reopened → `Todo`. Do not add an Actions workflow for a job a built-in workflow already does; only add automation for cross-repo or org-wide rules, and keep it idempotent and rate-limit friendly.
 
 ## 8. Market standard: what teams use and what we chose
 
