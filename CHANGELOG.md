@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/orih-labs/imobi-manager/compare/imobi-manager-v0.3.2...imobi-manager-v0.3.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* resolve P1 batch (EF Core, web forms, public search, persistence) ([#146](https://github.com/orih-labs/imobi-manager/issues/146)) ([b63ea0a](https://github.com/orih-labs/imobi-manager/commit/b63ea0a1629c927dd6fcd084097e540009e74ed8))
+* **web:** resolve P2 guards, blob downloads, modals, and mobile upload ([#148](https://github.com/orih-labs/imobi-manager/issues/148)) ([bc1ed2b](https://github.com/orih-labs/imobi-manager/commit/bc1ed2ba8fcd91e90f593a25036267c15f202173))
+
 ## [0.3.2](https://github.com/orih-labs/imobi-manager/compare/imobi-manager-v0.3.1...imobi-manager-v0.3.2) (2027-01-02)
 
 
