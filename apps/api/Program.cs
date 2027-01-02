@@ -141,8 +141,8 @@ builder.Services.AddCurrentUser();
 
 // ============================================================ API
 builder.Services.AddHealthChecks()
-    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
-    .AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(4))
+    .AddCheck<StorageHealthCheck>("storage", tags: ["ready"], timeout: TimeSpan.FromSeconds(4));
 
 builder.Services.AddControllers().AddJsonOptions(o =>
 {
@@ -214,6 +214,11 @@ builder.Services.AddRateLimiter(o =>
             PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
     // API pública (RF-APIPUB-01): crawlers dos portais e o site.
+    o.AddPolicy("health", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
     o.AddPolicy("publica", ctx =>
         RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
@@ -404,11 +409,11 @@ app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthC
 
 app.MapHealthChecks("/health", readyHealthOptions)
     .AllowAnonymous()
-    .RequireRateLimiting("publica");
+    .RequireRateLimiting("health");
 
 app.MapHealthChecks("/health/ready", readyHealthOptions)
     .AllowAnonymous()
-    .RequireRateLimiting("publica");
+    .RequireRateLimiting("health");
 
 app.MapControllers();
 app.Run();

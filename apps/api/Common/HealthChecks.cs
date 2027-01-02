@@ -31,7 +31,7 @@ public sealed class StorageHealthCheck(IFileStorage storage) : IHealthCheck
     {
         try
         {
-            return await storage.HealthCheckAsync()
+            return await storage.HealthCheckAsync(cancellationToken)
                 ? HealthCheckResult.Healthy()
                 : HealthCheckResult.Unhealthy();
         }

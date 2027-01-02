@@ -114,11 +114,11 @@ public class MinioStorage : IFileStorage
             .WithObject(storageKey));
     }
 
-    public async Task<bool> HealthCheckAsync()
+    public async Task<bool> HealthCheckAsync(CancellationToken ct = default)
     {
         try
         {
-            await EnsureBucketAsync();
+            await EnsureBucketAsync(ct);
             return true;
         }
         catch
@@ -127,12 +127,12 @@ public class MinioStorage : IFileStorage
         }
     }
 
-    private async Task EnsureBucketAsync()
+    private async Task EnsureBucketAsync(CancellationToken ct = default)
     {
-        var exists = await Client.BucketExistsAsync(new BucketExistsArgs().WithBucket(_opts.MinioBucket));
+        var exists = await Client.BucketExistsAsync(new BucketExistsArgs().WithBucket(_opts.MinioBucket), ct);
         if (!exists)
         {
-            await Client.MakeBucketAsync(new MakeBucketArgs().WithBucket(_opts.MinioBucket));
+            await Client.MakeBucketAsync(new MakeBucketArgs().WithBucket(_opts.MinioBucket), ct);
         }
     }
 

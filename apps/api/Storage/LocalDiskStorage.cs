@@ -62,8 +62,9 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
         return Task.CompletedTask;
     }
 
-    public Task<bool> HealthCheckAsync()
+    public Task<bool> HealthCheckAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         try
         {
             if (!Directory.Exists(_root))
