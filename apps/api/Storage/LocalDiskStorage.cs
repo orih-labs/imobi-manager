@@ -69,7 +69,11 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
             if (!Directory.Exists(_root))
                 Directory.CreateDirectory(_root);
             var probe = Path.Combine(_root, $".health-{Guid.NewGuid():N}");
-            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            using (var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+                stream.WriteByte(0);
+                stream.Flush();
+            }
             return Task.FromResult(true);
         }
         catch

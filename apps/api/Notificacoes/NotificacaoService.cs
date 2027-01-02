@@ -47,7 +47,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
                 m.Id, m.Vencimento, m.Status, m.ValorAluguel, m.ValorCondominio, m.ValorIptu,
                 Locatarios = m.Contrato!.Partes!
                     .Where(p => p.Papel == PartePapel.Locatario && p.Pessoa!.Email != null)
-                    .Select(p => new { p.PessoaId, p.Pessoa!.Nome, Email = p.Pessoa.Email! })
+                    .Select(p => new Destinatario(p.PessoaId, p.Pessoa!.Nome, p.Pessoa.Email!))
                     .ToList(),
                 Endereco = m.Contrato.Imovel!.Logradouro + ", " + m.Contrato.Imovel.Numero,
                 Numero = m.Contrato.Numero,
@@ -72,46 +72,26 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         {
             foreach (var m in vencendo)
             {
-                var destinatarios = m.Locatarios
-                    .Where(l => EmailValidator.IsSingleAddress(l.Email))
-                    .DistinctBy(l => l.Email.Trim().ToLowerInvariant());
-
-                foreach (var loc in destinatarios)
-                {
-                    if (deliveredToday.Contains((m.Id, loc.PessoaId, NotificationType.Vencimento))) continue;
-                    var claim = await TryClaimAsync(m.Id, loc.PessoaId, NotificationType.Vencimento, hoje);
-                    if (claim is null) continue;
-                    var email = TemplateVencimento(loc.Email, loc.Nome, m.Endereco!,
-                        m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu);
-                    var (ok, ativo) = await EnviarAsync(email, cliente);
-                    if (ativo is not null) cliente = ativo;
-                    if (ok)
-                        enviadas++;
-                    else if (!await ReleaseClaimAsync(claim))
-                        failedClaims++;
-                }
+                var (sent, failed, ativo) = await ProcessarMensalidadeAsync(
+                    m.Id, NotificationType.Vencimento, hoje, deliveredToday, m.Locatarios,
+                    loc => TemplateVencimento(loc.Email, loc.Nome, m.Endereco!,
+                        m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu),
+                    cliente);
+                cliente = ativo;
+                enviadas += sent;
+                failedClaims += failed;
             }
 
             foreach (var m in atrasadas)
             {
-                var destinatarios = m.Locatarios
-                    .Where(l => EmailValidator.IsSingleAddress(l.Email))
-                    .DistinctBy(l => l.Email.Trim().ToLowerInvariant());
-
-                foreach (var loc in destinatarios)
-                {
-                    if (deliveredToday.Contains((m.Id, loc.PessoaId, NotificationType.Atraso))) continue;
-                    var claim = await TryClaimAsync(m.Id, loc.PessoaId, NotificationType.Atraso, hoje);
-                    if (claim is null) continue;
-                    var email = TemplateAtraso(loc.Email, loc.Nome, m.Endereco!,
-                        m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje);
-                    var (ok, ativo) = await EnviarAsync(email, cliente);
-                    if (ativo is not null) cliente = ativo;
-                    if (ok)
-                        enviadas++;
-                    else if (!await ReleaseClaimAsync(claim))
-                        failedClaims++;
-                }
+                var (sent, failed, ativo) = await ProcessarMensalidadeAsync(
+                    m.Id, NotificationType.Atraso, hoje, deliveredToday, m.Locatarios,
+                    loc => TemplateAtraso(loc.Email, loc.Nome, m.Endereco!,
+                        m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje),
+                    cliente);
+                cliente = ativo;
+                enviadas += sent;
+                failedClaims += failed;
             }
         }
         finally
@@ -132,6 +112,43 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
             vencendo.Count, atrasadas.Count, enviadas);
 
         return (vencendo.Count, atrasadas.Count, enviadas, failedClaims);
+    }
+
+    private sealed record Destinatario(int PessoaId, string Nome, string Email);
+
+    private async Task<(int Enviadas, int FailedClaims, SmtpClient? Client)> ProcessarMensalidadeAsync(
+        int mensalidadeId,
+        NotificationType type,
+        DateOnly hoje,
+        HashSet<(int MensalidadeId, int PessoaId, NotificationType Type)> deliveredToday,
+        IEnumerable<Destinatario> locatarios,
+        Func<Destinatario, NotificacaoEmail> buildEmail,
+        SmtpClient? cliente)
+    {
+        // Preserve legacy deduplication for rows migrated with sentinel PessoaId = 0.
+        if (deliveredToday.Contains((mensalidadeId, 0, type)))
+            return (0, 0, cliente);
+
+        var enviadas = 0;
+        var failedClaims = 0;
+        var destinatarios = locatarios
+            .Where(l => EmailValidator.IsSingleAddress(l.Email))
+            .DistinctBy(l => l.Email.Trim().ToLowerInvariant());
+
+        foreach (var loc in destinatarios)
+        {
+            if (deliveredToday.Contains((mensalidadeId, loc.PessoaId, type))) continue;
+            var claim = await TryClaimAsync(mensalidadeId, loc.PessoaId, type, hoje);
+            if (claim is null) continue;
+            var (ok, ativo) = await EnviarAsync(buildEmail(loc), cliente);
+            cliente = ativo;
+            if (ok)
+                enviadas++;
+            else if (!await ReleaseClaimAsync(claim))
+                failedClaims++;
+        }
+
+        return (enviadas, failedClaims, cliente);
     }
 
     internal async Task<NotificationLog?> TryClaimAsync(int mensalidadeId, int pessoaId, NotificationType type, DateOnly date)

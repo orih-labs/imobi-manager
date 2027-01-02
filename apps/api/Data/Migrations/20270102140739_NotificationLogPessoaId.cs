@@ -39,6 +39,15 @@ namespace ImobiManager.Api.Data.Migrations
                 name: "PessoaId",
                 table: "notification_logs");
 
+            migrationBuilder.Sql("""
+                DELETE FROM notification_logs a
+                USING notification_logs b
+                WHERE a."Id" > b."Id"
+                  AND a."MensalidadeId" = b."MensalidadeId"
+                  AND a."Type" = b."Type"
+                  AND a."Date" = b."Date";
+                """);
+
             migrationBuilder.CreateIndex(
                 name: "IX_notification_logs_MensalidadeId_Type_Date",
                 table: "notification_logs",

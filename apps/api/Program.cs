@@ -384,6 +384,16 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
 }
 
+var readyHealthOptions = new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new
+    {
+        status = report.Status.ToString(),
+        checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()),
+    }),
+};
+
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     Predicate = _ => false,
@@ -392,29 +402,13 @@ app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthC
     .AllowAnonymous()
     .DisableRateLimiting();
 
-app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
-{
-    Predicate = check => check.Tags.Contains("ready"),
-    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new
-    {
-        status = report.Status.ToString(),
-        checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()),
-    }),
-})
+app.MapHealthChecks("/health", readyHealthOptions)
     .AllowAnonymous()
-    .DisableRateLimiting();
+    .RequireRateLimiting("publica");
 
-app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
-{
-    Predicate = check => check.Tags.Contains("ready"),
-    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new
-    {
-        status = report.Status.ToString(),
-        checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()),
-    }),
-})
+app.MapHealthChecks("/health/ready", readyHealthOptions)
     .AllowAnonymous()
-    .DisableRateLimiting();
+    .RequireRateLimiting("publica");
 
 app.MapControllers();
 app.Run();

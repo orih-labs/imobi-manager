@@ -151,7 +151,7 @@ public class ApiPublicaController(
     {
         var (stream, contentType, publicavel) = await publica.ObterFotoPublicaAsync(fotoId, ct);
         if (!publicavel) throw new NotFoundException("Foto não disponível publicamente.");
-        Response.Headers.CacheControl = "public, max-age=300";
+        Response.Headers.CacheControl = "private, max-age=300";
         return File(stream, contentType);
     }
 
