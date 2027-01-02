@@ -1,6 +1,8 @@
 using System.Text.Json;
 using ImobiManager.Api.Common;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Common;
 
@@ -39,6 +41,28 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             {
                 title = statusCode == 413 ? "Requisição muito grande." : "Requisição inválida.",
                 status = statusCode
+            }));
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            logger.LogWarning(ex, "Conflito de concorrência otimista");
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                title = "O registro foi alterado por outro usuário. Recarregue e tente novamente.",
+                status = 409
+            }));
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            logger.LogWarning(ex, "Violação de unicidade no banco de dados");
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                title = "Conflito de dados: já existe um registro com os mesmos valores únicos.",
+                status = 409
             }));
         }
         catch (Exception ex)

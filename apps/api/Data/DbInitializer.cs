@@ -42,12 +42,30 @@ public static class DbInitializer
                 $"Banco \"{new NpgsqlConnectionStringBuilder(cs).Database}\" inexistente ou inacessível. " +
                 "Crie o banco antes de iniciar fora de Development/Testing (CREATE DATABASE não é executado aqui).");
 
-        await db.Database.MigrateAsync();
-        if (demo)
-            await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
-        else
-            await BootstrapAdminAsync(db, configuration,
-                rootServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer)));
+        // Serialize concurrent replicas running migrations/seed/bootstrap on startup.
+        const long initAdvisoryLockId = 7349218456123;
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_lock({initAdvisoryLockId})");
+            try
+            {
+                await db.Database.MigrateAsync();
+                if (demo)
+                    await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
+                else
+                    await BootstrapAdminAsync(db, configuration,
+                        rootServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer)));
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_unlock({initAdvisoryLockId})");
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
 
     /// <summary>
@@ -378,6 +396,18 @@ public static class DbInitializer
 
         db.Contratos.Add(contrato);
         await db.SaveChangesAsync();
+
+        // Sync PostgreSQL sequences past seeded codes/numbers so the next insert never collides.
+        await db.Database.ExecuteSqlRawAsync("""
+            SELECT setval(
+                'imovel_codigo_seq',
+                GREATEST(COALESCE((SELECT MAX(CAST(split_part("Codigo", '-', 2) AS bigint)) FROM imoveis WHERE "Codigo" ~ '^IM-[0-9]+$'), 0), 1),
+                EXISTS (SELECT 1 FROM imoveis WHERE "Codigo" ~ '^IM-[0-9]+$'));
+            SELECT setval(
+                'contrato_numero_seq',
+                GREATEST(COALESCE((SELECT MAX(CAST(split_part("Numero", '-', 3) AS bigint)) FROM contratos WHERE "Numero" ~ '^CT-[0-9]+-[0-9]+$'), 0), 1),
+                EXISTS (SELECT 1 FROM contratos WHERE "Numero" ~ '^CT-[0-9]+-[0-9]+$'));
+            """);
     }
 
     private static async Task AdicionarDocumentoDemoAsync(
